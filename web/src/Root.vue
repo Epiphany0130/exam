@@ -64,10 +64,11 @@ const registering = computed(() => onboarding.value || mode.value === "注册");
 async function auth() {
   if (busy.value) return;
   const fields = registering.value
-    ? ["studentId", "password", "name", "major", "group", "code", "email"]
+    ? ["studentId", "password", "name", "major", "group", "email"]
     : mode.value === "找回密码"
       ? ["studentId", "password", "email", "recovery"]
       : ["studentId", "password"];
+  if (mode.value === "注册") fields.push("code");
   if (fields.some((k) => !f.value[k]?.trim())) {
     message.warning("请填写全部信息");
     return;
@@ -170,7 +171,12 @@ async function auth() {
                   )
                 "
               />
-              <a-input required v-model:value="f.code" placeholder="邀请码" />
+              <a-input
+                v-if="mode === '注册'"
+                required
+                v-model:value="f.code"
+                placeholder="邀请码"
+              />
             </template>
             <a-input
               v-if="mode !== '登录'"

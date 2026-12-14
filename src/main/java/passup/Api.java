@@ -182,7 +182,7 @@ public class Api {
 
   D create(D p, boolean byAdmin, D pending) {
     D invite = null;
-    if (!byAdmin) {
+    if (!byAdmin && pending == null) {
       invite = db.get("invite", p.req("code"));
       check(
         invite.i("uses") > 0 &&

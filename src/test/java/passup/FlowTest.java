@@ -554,24 +554,9 @@ class FlowTest {
     assertThrows(Exception.class, () ->
       api.run(initial.req("setupToken"), "bank", new D())
     );
-    var code = call(
-      admin,
-      "invite",
-      "count",
-      1,
-      "uses",
-      1,
-      "expires",
-      System.currentTimeMillis() + 60000
-    )
-      .rows("items")
-      .getFirst()
-      .s("id");
     var form = me
       .pick("major group name")
       .add(
-        "code",
-        code,
         "studentId",
         no,
         "setupToken",

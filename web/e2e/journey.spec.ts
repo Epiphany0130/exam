@@ -147,22 +147,15 @@ test("admin setup, student registration, practice and exam", async ({
   expect(errors).toEqual([]);
   await page.locator("nav").getByText("用户").click();
   await click("名单导入");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "学生名单.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "学号,姓名\n00123,王同学\n00123,王同学\n2026001,小林",
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "学生名单.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("学号,姓名\n00123,王同学\n00123,王同学\n2026001,小林"),
+  });
   await expect(page.getByText("名单重复")).toBeVisible();
   await expect(page.getByText("已存在")).toBeVisible();
   await click("确认导入");
   await expect(page.getByText("已导入", { exact: true })).toBeVisible();
-  const second = (
-    await api("invite", { count: 1, uses: 1, expires: Date.now() + 600000 })
-  ).items[0].id;
   await page.evaluate(() => localStorage.clear());
   await page.setViewportSize({ width: 360, height: 800 });
   await page.reload();
@@ -179,7 +172,7 @@ test("admin setup, student registration, practice and exam", async ({
     await page.locator(".ant-select").nth(index).click();
     await click(name);
   }
-  await fill("邀请码", second);
+  await expect(page.getByPlaceholder("邀请码")).toHaveCount(0);
   await click("完成设置");
   await expect(
     page.getByPlaceholder("预留邮箱", { exact: true }),
