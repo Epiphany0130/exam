@@ -1,0 +1,105 @@
+package passup;
+import java.util.*;
+import java.util.stream.*;
+import org.springframework.beans.factory.annotation.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.*;
+import static passup.D.*;
+
+@org.springframework.stereotype.Service
+class Study {
+ @Autowired Records db;
+ static final List<String> types=List.of("单选","多选","判断","填空","简答");
+ static boolean subjective(D q){return Set.of("填空","简答").contains(q.s("type"));}
+ static String normalized(String value){return value.toUpperCase(Locale.ROOT).replaceAll("[,，、\\s]","").chars().sorted().collect(StringBuilder::new,StringBuilder::appendCodePoint,StringBuilder::append).toString();}
+ static boolean correct(D q,String value){return normalized(q.s("answer")).equals(normalized(value));}
+ void category(String key,String type,String sub){
+ D c=db.get("category",key);check(c.s("type").equals(type)&&c.s("subject").equals(sub),"题目分类不匹配");
+ }
+ D validate(D p){
+ var q=p.pick("id subject chapter tags title type options answer explanation level image");
+ q.req("title");q.req("answer");check(types.contains(q.s("type"))&&List.of("简单","中等","困难").contains(q.s("level")),"题型或难度无效");
+ category(q.req("subject"),"subject","");
+ if(!q.s("chapter").isEmpty())category(q.s("chapter"),"chapter",q.s("subject"));
+ for(String tag:q.list("tags"))category(tag,"tag",q.s("subject"));
+ if(!subjective(q)){
+ if(q.s("type").equals("判断"))q.put("options",List.of("正确","错误"));
+ String a=normalized(q.s("answer"));int n=q.list("options").size();
+ check(n>=2&&n<=26&&q.list("options").stream().noneMatch(String::isBlank)&&a.chars().distinct().count()==a.length()&&a.chars().allMatch(c->c>=65&&c<65+n)&&(q.s("type").equals("多选")?a.length()>1:a.length()==1),"选项或答案无效，请用 ABC 等字母作答");
+ q.put("answer",a);}
+ return q;
+ }
+ List<D> pool(D filter){
+ return db.all("question").stream().filter(q->Stream.of("subject","chapter","type","level").allMatch(k->filter.s(k).isEmpty()||filter.s(k).equals(q.s(k)))&&(filter.s("tag").isEmpty()||q.list("tags").contains(filter.s("tag")))).sorted(Comparator.comparingLong(q->q.time("created"))).collect(Collectors.toCollection(ArrayList::new));
+ }
+ List<String> marked(String uid,String flag){return db.all("mark").stream().filter(m->m.s("owner").equals(uid)&&m.yes(flag)&&db.find("question",m.s("question"))!=null).map(m->m.s("question")).toList();}
+ D mark(String uid,String q){
+ String key=uid+":"+q;var m=db.find("mark",key);return m!=null?m:new D("id",key,"owner",uid,"question",q);
+ }
+ void record(String uid,D q,boolean right,boolean exam){
+ String key=q.s("id");var m=mark(uid,key);int streak=right?m.i("streak")+1:0;
+ db.save("mark",m.add("wrong",!right||m.yes("wrong")&&streak<3,"streak",streak));
+ db.save("event",new D("owner",uid,"subject",q.s("subject"),"question",key,"right",right,"exam",exam,"at",System.currentTimeMillis()));
+ }
+ static void prepare(List<D> qs,boolean shuffle){
+ for(D q:qs){
+ List<Integer> order=IntStream.range(0,q.list("options").size()).boxed().collect(Collectors.toList());
+ if(shuffle&&q.s("type").endsWith("选"))Collections.shuffle(order);
+ q.add("order",order);}
+ }
+ boolean active(String uid,String q){
+ return db.all("attempt").stream().anyMatch(a->a.s("owner").equals(uid)&&a.s("state").equals("考试中")&&a.rows("questions").stream().anyMatch(x->x.s("id").equals(q)));
+ }
+ D owned(String kind,D p,String uid){var d=db.get(kind,p.req("id"));check(d.s("owner").equals(uid),"无权访问");return d;}
+ D view(D r){
+ var qs=r.rows("questions");
+ for(D q:qs){
+ check(!active(r.s("owner"),q.s("id")),"考试中不可练习本卷题目");
+ if(!q.containsKey("value")&&!r.s("mode").equals("背题")){q.remove("answer");q.remove("explanation");}}
+ return r.add("questions",qs);
+ }
+ D run(D u,String action,D p){
+ String uid=u.s("id");boolean admin=u.yes("admin");
+ switch(action){
+ case "category":{
+ check(admin,"无权限");p.req("name");String type=p.req("type");
+ check(Set.of("subject","tag","chapter").contains(type),"类型错误");
+ if(!type.equals("subject"))category(p.req("subject"),"subject","");
+ if(!p.s("id").isEmpty()){
+ D old=db.get("category",p.s("id"));
+ if(p.yes("remove")){
+ String key=p.s("id");
+ check(db.all("category").stream().noneMatch(c->c.s("subject").equals(key))&&db.all("question").stream().noneMatch(q->q.containsValue(key)||q.list("tags").contains(key)),"请先迁移关联内容");
+ db.delete("category",key);return new D();}
+ return db.save("category",old.add("name",p.s("name")));}
+ return db.save("category",p.pick("name type subject"));}
+ case "question":{
+ check(admin,"无权限");if(p.yes("remove")){db.delete("question",p.req("id"));return new D();}
+ return db.save("question",validate(p).add("created",p.s("id").isEmpty()?System.currentTimeMillis():db.get("question",p.s("id")).time("created")));}
+ case "bank":{
+ List<D> qs=pool(new D());
+ return new D("categories",db.all("category"),"questions",admin?qs:qs.stream().map(q->q.pick("id subject chapter tags type level")).toList(),"wrong",marked(uid,"wrong"),"favorite",marked(uid,"favorite"));}
+ case "favorite":case "removeWrong":{
+ var m=mark(uid,p.req("id"));return db.save("mark",action.equals("favorite")?m.add("favorite",!m.yes("favorite")):m.add("wrong",false,"streak",0));}
+ case "practice":{
+ p.req("subject");String mode=p.req("mode");String scope=encode(p.pick("mode subject chapter tag type level list"));
+ List<D> qs=pool(p);
+ if(!p.s("list").isEmpty()){var keys=marked(uid,p.s("list"));qs.removeIf(q->!keys.contains(q.s("id")));}
+ check(!qs.isEmpty(),"暂无题目，请调整筛选范围");
+ for(D old:db.all("round")){
+ if(old.s("owner").equals(uid)&&old.s("scope").equals(scope)){
+ if(!p.yes("restart")&&p.s("list").isEmpty()&&old.rows("questions").stream().allMatch(q->db.find("question",q.s("id"))!=null))return view(old);
+ db.delete("round",old.s("id"));}}
+ if(mode.equals("随机"))Collections.shuffle(qs);prepare(qs,u.yes("shuffle"));
+ return view(db.save("round",new D("owner",uid,"scope",scope,"mode",mode,"index",0,"questions",qs)));}
+ default:{
+ var r=owned("round",p,uid);if(action.equals("resume"))return view(r);
+ var qs=r.rows("questions");int index=p.i("index");check(index>=0&&index<qs.size(),"题号错误");var q=qs.get(index);
+ if(action.equals("answer")&&!q.containsKey("right")&&!r.s("mode").equals("背题")){
+ if(!q.containsKey("value"))q.put("value",p.req("value"));
+ if(!subjective(q)||p.containsKey("right")){
+ boolean right=subjective(q)?p.yes("right"):correct(q,q.s("value"));q.put("right",right);record(uid,q,right,false);}}
+ return view(db.save("round",r.add("index",index,"questions",qs)));}
+ }
+ }
+}

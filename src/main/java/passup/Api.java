@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 @RestController
 public class Api {
  @Autowired Records db;
+ @Autowired Study study;
  @Autowired StringRedisTemplate redis;
  @Value("${admin.password:}") String bootstrap;
  final BCryptPasswordEncoder crypt=new BCryptPasswordEncoder();
@@ -101,6 +102,7 @@ public class Api {
  if(!p.s("password").isEmpty())password(u,p);}
  u.putAll(p.pick("auto shuffle dark"));db.save("user",u);return info(u);}
  }
+ if(Set.of("category","question","bank","practice","answer","position","favorite","removeWrong","resume").contains(action))return study.run(u,action,p);
  check(u.yes("admin"),"需要管理员权限");
  switch(action){
  case "users":return items(db.all("user").stream().filter(x->!x.yes("deleted")).map(this::info).toList());

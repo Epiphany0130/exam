@@ -5,6 +5,7 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static passup.D.*;
 @SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:pass;MODE=MySQL","admin.password=demoPass123"})
+@org.springframework.test.context.TestExecutionListeners(org.springframework.test.context.support.DependencyInjectionTestExecutionListener.class)
 class FlowTest {
  @Autowired Api api;
  @Autowired Records db;
@@ -26,5 +27,17 @@ class FlowTest {
  assertThrows(Exception.class,()->call(student,"recover","username",u.s("username"),"email","a@b.cn","password","newPassword"));
  call(student,"recover","username",u.s("username"),"email","a@b.cn","password","newPassword","recovery",student.s("recovery"));
  assertThrows(Exception.class,()->call(student,"me"));
+ }
+ String subject(){return call(admin,"category","type","subject","name",id()).s("id");}
+ D question(String sub,String type){return call(admin,"question","subject",sub,"title",id(),"type",type,"level","简单","options",java.util.List.of("甲","乙","丙"),"answer",type.equals("多选")?"AC":"A");}
+ @Test void P02_P04_P05(){
+ String sub=subject();var q=question(sub,"多选");
+ for(int i=0;i<4;i++){
+ var r=call(student,"practice","subject",sub,"mode","顺序","restart",true);
+ assertFalse(r.rows("questions").getFirst().containsKey("answer"));
+ for(int k=0;k<2;k++)call(student,"answer","id",r.s("id"),"index",0,"value",i==0?"A":"CA");
+ assertEquals(i<3?1:0,call(student,"bank").list("wrong").size());
+ }
+ assertEquals(4,db.all("event").stream().filter(x->x.s("question").equals(q.s("id"))).count());
  }
 }
