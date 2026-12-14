@@ -31,7 +31,7 @@ async function update() {
       <div>
         <h1>{{ m.name }}</h1>
         <p>
-          {{ m.username }} ·
+          {{ m.studentId }} ·
           {{ m.admin ? "管理员" : s.name(m.major) + " / " + s.name(m.group) }}
         </p>
       </div>
@@ -99,8 +99,7 @@ async function update() {
           <h2>纠错记录</h2>
           <a-empty v-if="!s.news.feedback.length" description="暂无反馈" />
           <div v-for="x in s.news.feedback" class="line stack">
-            <b>{{ x.title }}</b
-            >{{ x.text }}
+            <b>{{ x.title }}</b>{{ x.text }}
             <p>{{ x.result || "待处理" }}</p>
             <template v-if="m.admin"
               ><a-button
@@ -137,13 +136,13 @@ async function update() {
         <h3>账号安全</h3>
         <a-input
           v-model:value="profile.email"
-          placeholder="私密邮箱（选填）"
+          placeholder="预留邮箱"
         /><a-input-password
           v-model:value="profile.old"
           placeholder="当前密码"
         /><a-input-password
           v-model:value="profile.password"
-          placeholder="新密码（留空不改）"
+          placeholder="新密码"
         /><a-button @click="update">保存账号设置</a-button>
       </div>
     </div>

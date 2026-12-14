@@ -1,0 +1,156 @@
+package passup;
+
+import static passup.D.*;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.apache.poi.ss.usermodel.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+class Roster {
+
+  @Autowired
+  Api api;
+
+  static boolean valid(String no) {
+    return !no.equalsIgnoreCase("admin") && no.matches("[a-zA-Z0-9_-]{1,64}");
+  }
+
+  static D apply(Records db, List<D> rows, boolean confirm) {
+    check(!rows.isEmpty(), "名单为空");
+    var existing = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+    for (D u : db.all("user")) existing.add(Api.number(u));
+    var seen = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+    var result = new ArrayList<D>();
+    var groups = db.all("group");
+    for (var row : rows) {
+      String no = row.s("studentId");
+      String status = !valid(no)
+        ? "学号无效"
+        : !seen.add(no)
+          ? "名单重复"
+          : existing.contains(no)
+            ? "已存在"
+            : "待导入";
+      if (confirm && status.equals("待导入")) {
+        var u = new D(
+          "studentId",
+          no,
+          "name",
+          row.s("name"),
+          "pending",
+          true,
+          "epoch",
+          id(),
+          "balance",
+          0
+        );
+        for (var major : groups)
+          if (
+            major.s("type").equals("major") &&
+            major.s("name").equals(row.s("majorName"))
+          ) {
+            u.put("major", major.s("id"));
+            for (var group : groups)
+              if (
+                group.s("parent").equals(major.s("id")) &&
+                group.s("name").equals(row.s("className"))
+              ) u.put("group", group.s("id"));
+          }
+        db.save("user", u);
+        status = "已导入";
+      }
+      result.add(
+        row.pick("studentId name majorName className").add("result", status)
+      );
+    }
+    return Api.items(result);
+  }
+
+  @PostMapping("/api/roster/preview")
+  D preview(
+    @RequestHeader("X-Session") String token,
+    @RequestParam MultipartFile file
+  ) {
+    check(api.user(token).yes("admin"), "需要管理员权限");
+    try {
+      return api.run(token, "previewRoster", new D("rows", read(file)));
+    } catch (ResponseStatusException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new IllegalArgumentException("无法读取名单");
+    }
+  }
+
+  static List<D> read(MultipartFile file) throws Exception {
+    String name = Objects.toString(file.getOriginalFilename(), "").toLowerCase(
+      Locale.ROOT
+    );
+    List<List<String>> lines = new ArrayList<>();
+    try (var in = file.getInputStream()) {
+      if (name.endsWith(".csv")) {
+        var reader = new BufferedReader(
+          new InputStreamReader(in, StandardCharsets.UTF_8)
+        );
+        for (String line; (line = reader.readLine()) != null; ) {
+          if (line.isBlank()) continue;
+          lines.add(
+            Arrays.stream(line.replace("\uFEFF", "").split("[,，\t]", -1))
+              .map(x -> x.trim().replaceAll("^\"|\"$", ""))
+              .toList()
+          );
+        }
+      } else {
+        check(
+          name.endsWith(".xlsx") || name.endsWith(".xls"),
+          "请上传 Excel 或 CSV"
+        );
+        try (var book = WorkbookFactory.create(in)) {
+          var fmt = new DataFormatter();
+          for (Row row : book.getSheetAt(0)) {
+            List<String> cols = new ArrayList<>();
+            for (int i = 0; i < row.getLastCellNum(); i++) {
+              Cell cell = row.getCell(i);
+              String value = fmt.formatCellValue(cell).trim();
+              if (
+                cell != null &&
+                cell.getCellType() == CellType.NUMERIC &&
+                cell.getCellStyle().getDataFormat() == 0
+              ) value = java.math.BigDecimal.valueOf(cell.getNumericCellValue())
+                .stripTrailingZeros()
+                .toPlainString();
+              cols.add(value);
+            }
+            if (cols.stream().anyMatch(x -> !x.isEmpty())) lines.add(cols);
+          }
+        }
+      }
+    }
+    check(
+      !lines.isEmpty() && lines.getFirst().contains("学号"),
+      "首行需要包含学号列"
+    );
+    var header = lines.removeFirst();
+    var result = new ArrayList<D>();
+    for (var cols : lines) {
+      D row = new D();
+      for (int i = 0; i < Math.min(cols.size(), header.size()); i++) {
+        String field = switch (header.get(i)) {
+          case "学号" -> "studentId";
+          case "姓名", "真实姓名" -> "name";
+          case "专业" -> "majorName";
+          case "班级" -> "className";
+          default -> "";
+        };
+        if (!field.isEmpty()) row.put(field, cols.get(i));
+      }
+      result.add(row);
+    }
+    return result;
+  }
+}

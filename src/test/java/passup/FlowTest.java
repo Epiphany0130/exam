@@ -3,6 +3,7 @@ package passup;
 import static org.junit.jupiter.api.Assertions.*;
 import static passup.D.*;
 
+import java.util.List;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,7 +36,7 @@ class FlowTest {
     admin = call(
       new D(),
       "login",
-      "username",
+      "studentId",
       "admin",
       "password",
       "demoPass123"
@@ -65,7 +66,7 @@ class FlowTest {
       .getFirst()
       .s("id");
     D form = new D(
-      "username",
+      "studentId",
       id(),
       "name",
       "小林",
@@ -82,7 +83,7 @@ class FlowTest {
     );
     student = api.run("", "register", form);
     assertThrows(Exception.class, () ->
-      api.run("", "register", form.add("username", id()))
+      api.run("", "register", form.add("studentId", id()))
     );
   }
 
@@ -95,8 +96,8 @@ class FlowTest {
       call(
         student,
         "recover",
-        "username",
-        u.s("username"),
+        "studentId",
+        u.s("studentId"),
         "email",
         "a@b.cn",
         "password",
@@ -106,8 +107,8 @@ class FlowTest {
     call(
       student,
       "recover",
-      "username",
-      u.s("username"),
+      "studentId",
+      u.s("studentId"),
       "email",
       "a@b.cn",
       "password",
@@ -272,13 +273,15 @@ class FlowTest {
 
   @Test
   void P11() {
-    String username = call(student, "me").s("username");
+    String studentId = call(student, "me").s("studentId");
     String ref = id();
     for (int i = 0; i < 2; i++) call(
       admin,
       "credit",
       "rows",
-      java.util.List.of(new D("username", username, "ref", ref, "amount", 250))
+      java.util.List.of(
+        new D("studentId", studentId, "ref", ref, "amount", 250)
+      )
     );
     assertEquals(280, call(student, "me").i("balance"));
     var q = question(subject(), "单选");
@@ -421,12 +424,14 @@ class FlowTest {
 
   @Test
   void P11_concurrent() throws Exception {
-    String username = call(student, "me").s("username");
+    String studentId = call(student, "me").s("studentId");
     call(
       admin,
       "credit",
       "rows",
-      java.util.List.of(new D("username", username, "ref", id(), "amount", -29))
+      java.util.List.of(
+        new D("studentId", studentId, "ref", id(), "amount", -29)
+      )
     );
     String q = question(subject(), "单选").s("id");
     try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
@@ -494,12 +499,14 @@ class FlowTest {
           call(
             new D(),
             "register",
-            "username",
+            "studentId",
             id(),
             "password",
             "Passup123",
             "name",
             "同学",
+            "email",
+            "test@example.com",
             "group",
             profile.s("group"),
             "major",
@@ -528,5 +535,140 @@ class FlowTest {
     assertThrows(Exception.class, () -> call(admin, "resume", "id", r.s("id")));
     call(student, "answer", "id", r.s("id"), "index", 0, "right", false);
     assertEquals(1, call(student, "bank").list("wrong").size());
+  }
+
+  @Test
+  void P01_roster() {
+    var me = call(student, "me");
+    String no = "00123456";
+    var rows = List.of(new D("studentId", no), new D("studentId", no), me);
+    assertThrows(Exception.class, () ->
+      call(student, "importRoster", "rows", rows)
+    );
+    var report = call(admin, "importRoster", "rows", rows).rows("items");
+    assertEquals("已导入", report.get(0).s("result"));
+    assertTrue(report.get(1).s("result").contains("重复"));
+    assertTrue(report.get(2).s("result").contains("已存在"));
+    var initial = call(new D(), "login", "studentId", no, "password", no);
+    assertFalse(initial.containsKey("token"));
+    assertThrows(Exception.class, () ->
+      api.run(initial.req("setupToken"), "bank", new D())
+    );
+    var code = call(
+      admin,
+      "invite",
+      "count",
+      1,
+      "uses",
+      1,
+      "expires",
+      System.currentTimeMillis() + 60000
+    )
+      .rows("items")
+      .getFirst()
+      .s("id");
+    var form = me
+      .pick("major group name")
+      .add(
+        "code",
+        code,
+        "studentId",
+        no,
+        "setupToken",
+        initial.req("setupToken"),
+        "password",
+        "newPass998"
+      );
+    assertThrows(Exception.class, () -> api.run("", "activate", form));
+    form.add("email", "lin@example.com", "password", no);
+    assertThrows(Exception.class, () -> api.run("", "activate", form));
+    form.add("password", "newPass998");
+    var activated = api.run("", "activate", form);
+    assertEquals(30, call(activated, "me").i("balance"));
+    assertEquals(no, call(activated, "me").s("studentId"));
+    assertThrows(Exception.class, () -> api.run("", "activate", form));
+    assertThrows(Exception.class, () ->
+      call(new D(), "login", "studentId", no, "password", no)
+    );
+    assertThrows(Exception.class, () ->
+      call(activated, "profile", "old", "newPass998", "email", "")
+    );
+  }
+
+  @Test
+  void excelRosterKeepsZeros() throws Exception {
+    for (org.apache.poi.ss.usermodel.Workbook book : List.of(
+      new org.apache.poi.xssf.usermodel.XSSFWorkbook(),
+      new org.apache.poi.hssf.usermodel.HSSFWorkbook()
+    )) {
+      try (book; var bytes = new java.io.ByteArrayOutputStream()) {
+        var sheet = book.createSheet();
+        sheet.createRow(0).createCell(0).setCellValue("学号");
+        sheet.createRow(1).createCell(0).setCellValue("000018");
+        book.write(bytes);
+        String ext =
+          book instanceof org.apache.poi.xssf.usermodel.XSSFWorkbook
+            ? "xlsx"
+            : "xls";
+        var file = new org.springframework.mock.web.MockMultipartFile(
+          "file",
+          "名单." + ext,
+          "application/octet-stream",
+          bytes.toByteArray()
+        );
+        var rows = Roster.read(file);
+        assertEquals("000018", rows.getFirst().s("studentId"));
+        assertEquals(
+          "待导入",
+          call(admin, "previewRoster", "rows", rows)
+            .rows("items")
+            .getFirst()
+            .s("result")
+        );
+        assertTrue(
+          call(admin, "users")
+            .rows("items")
+            .stream()
+            .noneMatch(x -> x.s("studentId").equals("000018"))
+        );
+      }
+    }
+  }
+
+  @Test
+  void registrationRequiresEveryField() {
+    var form = call(student, "me")
+      .pick("major group name")
+      .add(
+        "studentId",
+        "010987",
+        "email",
+        "student@example.com",
+        "password",
+        "goodPassword",
+        "code",
+        call(
+          admin,
+          "invite",
+          "count",
+          1,
+          "uses",
+          1,
+          "expires",
+          System.currentTimeMillis() + 60000
+        )
+          .rows("items")
+          .getFirst()
+          .s("id")
+      );
+    for (var field : form.keySet()) {
+      var incomplete = parse(encode(form));
+      incomplete.remove(field);
+      assertThrows(
+        org.springframework.web.server.ResponseStatusException.class,
+        () -> api.run("", "register", incomplete)
+      );
+    }
+    assertTrue(api.run("", "register", form).containsKey("token"));
   }
 }

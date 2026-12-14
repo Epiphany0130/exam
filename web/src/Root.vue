@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, defineAsyncComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { theme } from "ant-design-vue";
+import { theme, message } from "ant-design-vue";
 import {
   BookOpen,
   ClipboardList,
@@ -59,17 +59,44 @@ async function boot() {
 }
 onMounted(boot);
 watch(page, () => window.scrollTo(0, 0));
+const onboarding = computed(() => mode.value === "首次设置");
+const registering = computed(() => onboarding.value || mode.value === "注册");
 async function auth() {
+  if (busy.value) return;
+  const fields = registering.value
+    ? ["studentId", "password", "name", "major", "group", "code", "email"]
+    : mode.value === "找回密码"
+      ? ["studentId", "password", "email", "recovery"]
+      : ["studentId", "password"];
+  if (fields.some((k) => !f.value[k]?.trim())) {
+    message.warning("请填写全部信息");
+    return;
+  }
+  if (
+    registering.value &&
+    f.value.password.trim() === f.value.studentId.trim()
+  ) {
+    message.warning("新密码不能与学号相同");
+    return;
+  }
+
   busy.value = true;
   try {
     const r = await api(
-      mode.value === "登录"
-        ? "login"
-        : mode.value === "注册"
-          ? "register"
-          : "recover",
+      onboarding.value
+        ? "activate"
+        : mode.value === "登录"
+          ? "login"
+          : mode.value === "注册"
+            ? "register"
+            : "recover",
       f.value,
     );
+    if (r.setupToken) {
+      f.value = { studentId: r.studentId, setupToken: r.setupToken };
+      mode.value = "首次设置";
+      return;
+    }
     recovery(r);
     if (r.token) {
       localStorage.passup = r.token;
@@ -108,16 +135,24 @@ async function auth() {
           </aside>
           <form @submit.prevent="auth" class="stack">
             <h2>{{ mode === "登录" ? "欢迎回来" : mode }}</h2>
-            <a-input v-model:value="f.username" placeholder="用户名" />
+            <p v-if="onboarding">请设置新密码并填写全部注册资料。</p>
+            <a-input
+              required
+              autocomplete="username"
+              v-model:value="f.studentId"
+              :disabled="onboarding"
+              placeholder="学号"
+            />
             <a-input-password
+              required
+              :autocomplete="
+                mode === '登录' ? 'current-password' : 'new-password'
+              "
               v-model:value="f.password"
               :placeholder="mode === '登录' ? '密码' : '设置新密码 · 至少 8 位'"
             />
-            <template v-if="mode === '注册'">
-              <a-input
-                v-model:value="f.name"
-                placeholder="真实姓名（用于实名排行榜）"
-              />
+            <template v-if="registering">
+              <a-input required v-model:value="f.name" placeholder="真实姓名" />
               <a-select
                 v-model:value="f.major"
                 placeholder="专业"
@@ -135,27 +170,30 @@ async function auth() {
                   )
                 "
               />
-              <a-input v-model:value="f.code" placeholder="邀请码" />
+              <a-input required v-model:value="f.code" placeholder="邀请码" />
             </template>
             <a-input
               v-if="mode !== '登录'"
+              type="email"
+              required
               v-model:value="f.email"
-              placeholder="预留邮箱（未绑定可留空）"
+              placeholder="预留邮箱"
             />
             <a-input
               v-if="mode === '找回密码'"
+              required
               v-model:value="f.recovery"
-              placeholder="恢复码（遗失请联系管理员）"
+              placeholder="恢复码"
             />
             <a-button type="primary" html-type="submit" :loading="busy">{{
-              mode
+              onboarding ? "完成设置" : mode
             }}</a-button>
             <div class="row between">
               <a-button
                 type="text"
-                v-for="m in ['登录', '注册', '找回密码'].filter(
-                  (x) => x !== mode,
-                )"
+                v-for="m in onboarding
+                  ? ['登录']
+                  : ['登录', '注册', '找回密码'].filter((x) => x !== mode)"
                 @click="
                   mode = m;
                   f = {};

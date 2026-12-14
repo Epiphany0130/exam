@@ -12,6 +12,35 @@ const s = use(),
   inv = ref({ count: 1, uses: 1, days: 7 }),
   cash = ref(""),
   preview = ref<Row[]>([]);
+const roster = ref<Row[]>([]),
+  uploading = ref(false),
+  imported = ref(false);
+async function previewRoster(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  input.value = "";
+  const body = new FormData();
+  body.append("file", file);
+  roster.value = [];
+  imported.value = false;
+  uploading.value = true;
+  try {
+    roster.value = (await api("roster/preview", body)).items;
+  } finally {
+    uploading.value = false;
+  }
+}
+async function importRoster() {
+  uploading.value = true;
+  try {
+    roster.value = (await api("importRoster", { rows: roster.value })).items;
+    imported.value = true;
+    await refresh();
+  } finally {
+    uploading.value = false;
+  }
+}
 async function refresh() {
   users.value = (await api("users")).items;
   codes.value = (await api("invites")).items;
@@ -46,8 +75,8 @@ function parse() {
     .trim()
     .split("\n")
     .map((l) => {
-      const [username, amount, ref, reason] = l.trim().split(/[,，\t]/);
-      return { username, amount: Number(amount), ref, reason };
+      const [studentId, amount, ref, reason] = l.trim().split(/[,，\t]/);
+      return { studentId, amount: Number(amount), ref, reason };
     });
 }
 async function credit() {
@@ -60,24 +89,76 @@ async function credit() {
     <h1>用户管理</h1>
     <a-segmented
       v-model:value="tab"
-      :options="['用户', '专业班级', '邀请码', '积分充值']"
+      :options="['用户', '名单导入', '专业班级', '邀请码', '积分充值']"
     />
+    <div v-if="tab === '名单导入'" class="card stack">
+      <div class="row between">
+        <h2>导入学生名单</h2>
+        <a href="/roster.csv" download="学生名单模板.csv">下载名单模板</a>
+      </div>
+      <p>
+        支持 Excel 和 UTF-8
+        CSV。首行需包含学号，建议将学号列设为文本。可附真实姓名、专业和班级。
+      </p>
+      <p>
+        初始账号和密码均为学号。首次登录需填写邀请码、设置新密码和完整资料。
+      </p>
+      <input
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        :disabled="uploading"
+        @change="previewRoster"
+      />
+      <template v-if="roster.length">
+        <b
+          >共 {{ roster.length }} 人 · {{ imported ? "已导入" : "待导入" }}
+          {{
+            roster.filter((x) => x.result === (imported ? "已导入" : "待导入"))
+              .length
+          }}
+          人</b
+        >
+        <div class="scroll">
+          <div class="line row between" v-for="r in roster">
+            <span
+              >{{ r.studentId || "缺少学号" }}　{{ r.name }}　{{
+                r.majorName
+              }}　{{ r.className }}</span
+            >
+            <span
+              class="pill"
+              :class="{ warm: !['待导入', '已导入'].includes(r.result) }"
+              >{{ r.result }}</span
+            >
+          </div>
+        </div>
+        <a-button
+          v-if="!imported"
+          type="primary"
+          :loading="uploading"
+          :disabled="!roster.some((r) => r.result === '待导入')"
+          @click="importRoster"
+          >确认导入</a-button
+        >
+      </template>
+    </div>
     <div v-if="tab === '用户'" class="card">
       <div class="row">
         <a-input
           class="grow"
           v-model:value="search"
-          placeholder="搜索姓名或用户名"
+          placeholder="搜索姓名或学号"
         /><a-button type="primary" @click="edit({})">新增学生</a-button>
       </div>
       <div
         class="line row between"
         v-for="u in users.filter(
-          (x) => !x.admin && (x.name + x.username).includes(search),
+          (x) => !x.admin && (x.name + x.studentId).includes(search),
         )"
       >
         <div>
-          {{ u.name }} · {{ u.username }}
+          {{ u.name || "待设置" }} · {{ u.studentId }}
+          <span class="pill" v-if="u.pending">待激活</span>
           <p>
             {{ s.name(u.major) }} / {{ s.name(u.group) }} · {{ u.balance }} 积分
           </p>
@@ -102,10 +183,15 @@ async function credit() {
         @ok="save"
         ><div class="stack">
           <a-input
-            v-model:value="f.username"
+            v-model:value="f.studentId"
             :disabled="!!f.id"
-            placeholder="用户名"
-          /><a-input v-model:value="f.name" placeholder="真实姓名" /><a-select
+            placeholder="学号"
+          /><a-input v-model:value="f.name" placeholder="真实姓名" /><a-input
+            v-if="!f.id"
+            type="email"
+            v-model:value="f.email"
+            placeholder="预留邮箱"
+          /><a-select
             v-model:value="f.major"
             placeholder="专业"
             @change="f.group = undefined"
@@ -121,8 +207,9 @@ async function credit() {
               )
             "
           /><a-input-password
+            v-if="!f.pending"
             v-model:value="f.password"
-            placeholder="设置密码（修改时留空不重置）"
+            placeholder="设置密码"
           /></div
       ></a-modal>
     </div>
@@ -171,14 +258,14 @@ async function credit() {
         >
       </div>
       <div class="row between line" v-for="c in codes">
-        <a-typography-text copyable>{{ c.id }}</a-typography-text
-        >剩余 {{ c.uses }} / {{ c.total }} · {{ when(c.expires) }} 到期
+        <a-typography-text copyable>{{ c.id }}</a-typography-text>剩余
+        {{ c.uses }} / {{ c.total }} · {{ when(c.expires) }} 到期
       </div>
     </div>
     <div v-if="tab === '积分充值'" class="card stack">
       <h3>单笔 / 批量充值</h3>
       <p>
-        每行填写用户名、积分增减数、唯一凭据、原因，用逗号分隔。当前每元
+        每行填写学号、积分增减数、唯一凭据、原因，用逗号分隔。当前每元
         {{ s.me.config.rate }} 积分。
       </p>
       <input
@@ -194,11 +281,11 @@ async function credit() {
       <a-textarea
         v-model:value="cash"
         :rows="5"
-        placeholder="xiaolin,250,20261214-001,充值5元"
+        placeholder="2026001,250,20261214-001,充值5元"
         @change="preview = []"
       /><a-button @click="parse">预览</a-button>
       <div v-for="x in preview">
-        {{ x.username }} · {{ x.amount }} · {{ x.ref }} · {{ x.reason }}
+        {{ x.studentId }} · {{ x.amount }} · {{ x.ref }} · {{ x.reason }}
         {{ x.result }}
       </div>
       <a-button

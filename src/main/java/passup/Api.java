@@ -61,7 +61,7 @@ public class Api {
     @RequestBody D p,
     HttpServletRequest request
   ) {
-    if (Set.of("login", "recover", "register").contains(action)) {
+    if (Set.of("login", "recover", "register", "activate").contains(action)) {
       String key =
         "passup:" +
         request.getRemoteAddr() +
@@ -93,7 +93,9 @@ public class Api {
     );
     var u = db.get("user", session.s("owner"));
     check(
-      !u.yes("disabled") && u.s("epoch").equals(session.s("epoch")),
+      !u.yes("pending") &&
+        !u.yes("disabled") &&
+        u.s("epoch").equals(session.s("epoch")),
       "请重新登录"
     );
     return u;
@@ -116,9 +118,11 @@ public class Api {
   }
 
   D info(D u) {
-    return u.pick(
-      "id name username major group admin disabled balance auto shuffle dark"
-    );
+    return u
+      .pick(
+        "id name major group admin disabled balance auto shuffle dark pending"
+      )
+      .add("studentId", number(u));
   }
 
   D config() {
@@ -130,6 +134,7 @@ public class Api {
 
   void password(D u, D p) {
     String value = p.req("password");
+    check(u.yes("admin") || !value.equals(number(u)), "新密码不能与学号相同");
     check(
       value.length() >= 8 &&
         value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72,
@@ -154,16 +159,28 @@ public class Api {
     );
   }
 
+  static String number(D u) {
+    return u.s("studentId").isEmpty() ? u.s("username") : u.s("studentId");
+  }
+
+  static void email(D p) {
+    check(
+      p.s("email").matches("[^@\\s]+@[^@\\s]+[.][^@\\s]+"),
+      "请填写有效的预留邮箱"
+    );
+  }
+
   D account(D p) {
+    check(!p.s("studentId").isEmpty(), "请填写学号");
     return db
       .all("user")
       .stream()
-      .filter(u -> u.s("username").equalsIgnoreCase(p.req("username")))
+      .filter(u -> number(u).equalsIgnoreCase(p.s("studentId")))
       .findFirst()
       .orElse(null);
   }
 
-  D create(D p, boolean byAdmin) {
+  D create(D p, boolean byAdmin, D pending) {
     D invite = null;
     if (!byAdmin) {
       invite = db.get("invite", p.req("code"));
@@ -174,12 +191,25 @@ public class Api {
       );
     }
     organization(p);
-    p.req("name");
-    check(
-      !p.req("username").equalsIgnoreCase("admin") && account(p) == null,
-      "用户名已占用"
+    email(p);
+    check(!p.s("name").isEmpty(), "请填写真实姓名");
+    String no = p.s("studentId");
+    check(Roster.valid(no), "学号格式不正确");
+    if (pending == null) check(account(p) == null, "学号已存在");
+    else check(number(pending).equals(no), "学号不可更改");
+    D u = pending == null ? new D("studentId", no, "balance", 0) : pending;
+    u.add(
+      "pending",
+      false,
+      "name",
+      p.s("name"),
+      "email",
+      p.s("email"),
+      "major",
+      p.s("major"),
+      "group",
+      p.s("group")
     );
-    D u = p.pick("name username group major email").add("balance", 0);
     String code = reset(u, p);
     if (invite != null) db.save(
       "invite",
@@ -225,18 +255,50 @@ public class Api {
       case "groups":
         return items(db.all("group"));
       case "register":
-        return create(p, false);
+        return create(p, false, null);
+      case "activate": {
+        D ticket = db.get("setup", p.req("setupToken"));
+        D pending = db.get("user", ticket.s("owner"));
+        check(
+          ticket.time("until") > now &&
+            pending.yes("pending") &&
+            !pending.yes("disabled") &&
+            ticket.s("epoch").equals(pending.s("epoch")),
+          "请重新登录"
+        );
+        D result = create(p, false, pending);
+        db.delete("setup", ticket.s("id"));
+        return result;
+      }
       case "login": {
         D u = account(p);
         if (
           u == null &&
-          p.s("username").equals("admin") &&
+          p.s("studentId").equals("admin") &&
           !bootstrap.isBlank() &&
           bootstrap.equals(p.s("password"))
         ) {
-          u = new D("admin", true, "username", "admin", "name", "管理员");
+          u = new D("admin", true, "studentId", "admin", "name", "管理员");
           password(u, p);
           db.save("user", u);
+        }
+        if (u != null && u.yes("pending")) {
+          check(
+            !u.yes("disabled") && number(u).equals(p.s("password")),
+            "学号或密码错误"
+          );
+          D ticket = db.save(
+            "setup",
+            new D(
+              "owner",
+              u.s("id"),
+              "epoch",
+              u.s("epoch"),
+              "until",
+              now + 900000
+            )
+          );
+          return new D("setupToken", ticket.s("id"), "studentId", number(u));
         }
         check(
           u != null && crypt.matches(p.req("password"), u.s("password")),
@@ -250,6 +312,7 @@ public class Api {
         check(
           u != null &&
             !u.yes("disabled") &&
+            !u.yes("pending") &&
             crypt.matches(p.s("recovery"), u.s("recovery")) &&
             (u.s("email").isEmpty() || u.s("email").equals(p.s("email"))),
           "恢复信息不匹配"
@@ -281,7 +344,10 @@ public class Api {
       case "profile": {
         if (p.containsKey("email") || !p.s("password").isEmpty()) {
           check(crypt.matches(p.req("old"), u.s("password")), "原密码错误");
-          if (p.containsKey("email")) u.put("email", p.s("email"));
+          if (p.containsKey("email")) {
+            if (!u.yes("admin") || !p.s("email").isEmpty()) email(p);
+            u.put("email", p.s("email"));
+          }
           if (!p.s("password").isEmpty()) password(u, p);
         }
         u.putAll(p.pick("auto shuffle dark"));
@@ -338,7 +404,10 @@ public class Api {
             .toList()
         );
       case "createUser":
-        return create(p, true);
+        return create(p, true, null);
+      case "importRoster":
+      case "previewRoster":
+        return Roster.apply(db, p.rows("rows"), action.equals("importRoster"));
       case "config":
         check(p.i("gift") >= 0 && p.i("rate") > 0, "配置无效");
         return db.save("config", p.pick("gift rate contact").add("id", "site"));
@@ -371,6 +440,11 @@ public class Api {
         D x = db.get("user", p.req("id"));
         check(!x.yes("admin"), "不可修改管理员");
         if (p.containsKey("group") || p.containsKey("major")) organization(p);
+        if (p.containsKey("name")) check(
+          !p.s("name").isEmpty(),
+          "请填写真实姓名"
+        );
+        check(!x.yes("pending") || p.s("password").isEmpty(), "该学生尚未激活");
         if (p.yes("deleted")) p.add("disabled", true);
         if (p.yes("disabled")) x.put("epoch", id());
         x.putAll(p.pick("name major group disabled deleted"));

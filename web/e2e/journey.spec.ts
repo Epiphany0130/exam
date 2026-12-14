@@ -53,7 +53,7 @@ test("admin setup, student registration, practice and exam", async ({
     expect(r.ok(), action + " " + (r.ok() ? "" : await r.text())).toBeTruthy();
     return r.json();
   }
-  token = (await api("login", { username: "admin", password: "TestPass123" }))
+  token = (await api("login", { studentId: "admin", password: "TestPass123" }))
     .token;
   const major = (await api("group", { name: "软件工程", type: "major" })).id;
   const group = (
@@ -92,7 +92,7 @@ test("admin setup, student registration, practice and exam", async ({
   const fill = async (text: string, v: string) =>
     page.getByPlaceholder(text).first().fill(v);
   await click("注册");
-  await fill("用户名", "xiaolin");
+  await fill("学号", "2026001");
   await fill("设置新密码", "Passup123");
   await fill("真实姓名", "小林");
   for (const [i, name] of ["软件工程", "一班"].entries()) {
@@ -100,6 +100,7 @@ test("admin setup, student registration, practice and exam", async ({
     await click(name);
   }
   await fill("邀请码", code);
+  await fill("预留邮箱", "lin@example.com");
   await page.locator("button[type=submit]").click();
   await click("已保存");
   await expect(page.getByText("分科练习")).toBeVisible();
@@ -143,5 +144,49 @@ test("admin setup, student registration, practice and exam", async ({
     await page.locator("nav").getByText(tab).click();
     await expect(page.getByText(heading)).toBeVisible();
   }
+  expect(errors).toEqual([]);
+  await page.locator("nav").getByText("用户").click();
+  await click("名单导入");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "学生名单.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "学号,姓名\n00123,王同学\n00123,王同学\n2026001,小林",
+      ),
+    });
+  await expect(page.getByText("名单重复")).toBeVisible();
+  await expect(page.getByText("已存在")).toBeVisible();
+  await click("确认导入");
+  await expect(page.getByText("已导入", { exact: true })).toBeVisible();
+  const second = (
+    await api("invite", { count: 1, uses: 1, expires: Date.now() + 600000 })
+  ).items[0].id;
+  await page.evaluate(() => localStorage.clear());
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.reload();
+  await fill("学号", "00123");
+  await fill("密码", "00123");
+  await page.locator("button[type=submit]").click();
+  await expect(page.getByPlaceholder("学号")).toBeDisabled();
+  await expect(
+    page.getByPlaceholder("真实姓名", { exact: true }),
+  ).toBeVisible();
+  await fill("设置新密码", "changed123");
+  await fill("真实姓名", "王同学");
+  for (const [index, name] of ["软件工程", "一班"].entries()) {
+    await page.locator(".ant-select").nth(index).click();
+    await click(name);
+  }
+  await fill("邀请码", second);
+  await click("完成设置");
+  await expect(
+    page.getByPlaceholder("预留邮箱", { exact: true }),
+  ).toBeFocused();
+  await fill("预留邮箱", "wang@example.com");
+  await click("完成设置");
+  await click("已保存");
+  await expect(page.getByText("王同学，今天练什么？")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,11 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue()],
-  server: { proxy: { "/api": "http://127.0.0.1:19371" } },
-});
+  server: {
+    proxy: {
+      "/api":
+        mode === "e2e" ? "http://127.0.0.1:19374" : "http://127.0.0.1:19371",
+    },
+  },
+}));
