@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AnswerSheet from "./AnswerSheet.vue";
 import { computed, ref, onUnmounted, watch } from "vue";
 import { use, api, when, types, type Row } from "./store";
 import { rank } from "./rules";
@@ -294,14 +295,12 @@ onUnmounted(() => clearInterval(clock));
     </div>
     <div class="card stack">
       <h3>答题卡</h3>
-      <div class="row">
-        <a-button
-          v-for="(_, j) in values"
-          :type="j === i ? 'primary' : 'default'"
-          @click="i = j"
-          >{{ j + 1 }}{{ values[j] ? "✓" : "" }}</a-button
-        >
-      </div>
+      <AnswerSheet
+        :questions="a.questions"
+        :current="i"
+        :values="values"
+        @select="i = $event"
+      />
       <a-button v-if="live" type="primary" @click="confirm" :loading="saving"
         >交卷</a-button
       >

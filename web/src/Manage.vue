@@ -3,6 +3,7 @@ import QuickCredit from "./QuickCredit.vue";
 import { Plus, Search, FileInput } from "lucide-vue-next";
 import { computed, ref, onMounted } from "vue";
 import { use, api, when, opts, type Row } from "./store";
+const rosterUrl = import.meta.env.BASE_URL + "roster.csv";
 const batchCredit = ref(false);
 const s = use(),
   tab = ref("用户"),
@@ -108,7 +109,7 @@ async function credit() {
     <div v-if="tab === '名单导入'" class="card stack">
       <div class="row between">
         <h2><FileInput />导入学生名单</h2>
-        <a href="/roster.csv" download="学生名单模板.csv">下载名单模板</a>
+        <a :href="rosterUrl" download="学生名单模板.csv">下载名单模板</a>
       </div>
       <p>
         支持 Excel 和 UTF-8

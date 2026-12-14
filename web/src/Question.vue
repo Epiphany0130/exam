@@ -10,6 +10,8 @@ const props = defineProps<{
   live?: boolean;
   review?: boolean;
   back?: boolean;
+  submitting?: boolean;
+  instant?: boolean;
 }>();
 const value = defineModel<string>({ default: "" });
 const emit = defineEmits(["answer"]);
@@ -25,7 +27,7 @@ const visible = computed(() => !props.live && !!props.q.answer);
 const multi = computed(() => props.q.type === "多选");
 function select(i) {
   value.value = choice(value.value, letter(i), multi.value);
-  if (!multi.value && !props.live) emit("answer");
+  if (props.instant && !props.live) emit("answer");
 }
 async function history() {
   show.value = true;
@@ -39,7 +41,7 @@ async function send() {
   chat.value.push({ text, reply: "" });
   let last = chat.value.at(-1)!;
   try {
-    const res = await fetch("/api/tutor/stream", {
+    const res = await fetch(import.meta.env.BASE_URL + "api/tutor/stream", {
       method: "POST",
       headers: { ...headers(), "Content-Type": "application/json" },
       body: JSON.stringify({ ref: crypto.randomUUID(), text, id: props.q.id }),
@@ -92,7 +94,7 @@ async function send() {
       <button
         v-for="i in q.order"
         class="pick"
-        :disabled="visible || review"
+        :disabled="visible || review || submitting"
         :class="{
           active: value.includes(letter(i)),
           ok: visible && q.answer.includes(letter(i)),
@@ -112,22 +114,10 @@ async function send() {
     <a-textarea
       v-else
       v-model:value="value"
-      :disabled="visible || review"
+      :disabled="visible || review || submitting"
       :rows="4"
       placeholder="输入你的答案"
     />
-    <a-button
-      v-if="
-        !live &&
-        !review &&
-        !visible &&
-        (multi || ['填空', '简答'].includes(q.type))
-      "
-      type="primary"
-      :disabled="!value.trim()"
-      @click="emit('answer')"
-      >提交答案</a-button
-    >
     <div v-if="visible" class="card stack feedback-box">
       <b v-if="q.right !== undefined" :class="q.right ? 'ok' : 'bad'">{{
         q.right ? "回答正确" : "回答错误"

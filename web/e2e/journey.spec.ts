@@ -71,6 +71,14 @@ test("admin setup, student registration, practice and exam", async ({
     type: "单选",
     level: "简单",
   });
+  await api("question", {
+    subject,
+    title: "四减二等于几？",
+    options: ["二", "三"],
+    answer: "A",
+    type: "单选",
+    level: "简单",
+  });
   await api("paper", {
     subject,
     title: "数学期末",
@@ -131,21 +139,53 @@ test("admin setup, student registration, practice and exam", async ({
   await capture("dark");
   await page.getByRole("button", { name: "切换浅色" }).click();
   await expect(page.locator(".shell")).not.toHaveClass(/dark/);
+  await click("我的");
+  await expect(page.getByLabel("点选即提交")).toBeChecked();
+  await click("手动提交");
+  await expect(page.getByLabel("手动提交")).toBeChecked();
+  await page.reload();
+  await expect(page.getByLabel("手动提交")).toBeChecked();
+  await click("练习");
   await click("练习设置");
   await click("完成");
   await click("开始练习");
   await capture("practice");
+  const controls = page.locator(".practice-controls");
+  await expect(controls).toHaveCSS("position", "fixed");
+  await expect(controls).toBeInViewport({ ratio: 1 });
+  const bar = await controls.boundingBox();
+  const nav = await page.locator("nav").boundingBox();
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(nav!.y + 1);
+  await click("答题卡");
+  const sheet = page.locator(".ant-drawer-content");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".answer-sheet h4")).toContainText("单选题");
+  await sheet.getByRole("button", { name: "1", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  const submit = controls.getByRole("button", { name: /^提\s*交$/ });
+  await expect(submit).toBeDisabled();
+  await click("三");
+  await expect(submit).toBeEnabled();
+  await expect(page.getByText("参考答案")).toHaveCount(0);
   await click("二");
+  await expect(page.locator(".pick.active")).toContainText("二");
+  await submit.click();
   await expect(page.getByText("回答正确")).toBeVisible();
   await page.getByText(/AI 讲题 ·/).click();
   await click("开始讲解");
   await expect(page.getByText("先看看加法。")).toBeVisible();
   await expect(page.getByText(/剩余 29 积分/)).toBeVisible();
   await page.locator(".ant-drawer-close").click();
-  await click("结束练习");
+  await expect(submit).toHaveCount(0);
+  await controls.getByText("下一题").click();
+  await expect(submit).toBeDisabled();
+  await click("二");
+  await submit.click();
+  await controls.getByText("结束练习").click();
   await click("考试");
   await click("参加考试");
   await capture("answer");
+  await expect(page.locator(".answer-sheet h4")).toContainText("单选题");
   await click("二");
   await expect(page.getByText("参考答案")).toHaveCount(0);
   await page.locator("main").getByText("交卷", { exact: true }).click();

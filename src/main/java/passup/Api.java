@@ -120,7 +120,7 @@ public class Api {
   D info(D u) {
     return u
       .pick(
-        "id name major group admin disabled balance auto shuffle dark pending"
+        "id name major group admin disabled balance manualSubmit auto shuffle dark pending"
       )
       .add("studentId", number(u));
   }
@@ -349,6 +349,10 @@ public class Api {
             u.put("email", p.s("email"));
           }
           if (!p.s("password").isEmpty()) password(u, p);
+        }
+        if (p.containsKey("manualSubmit")) {
+          check(p.get("manualSubmit") instanceof Boolean, "请选择提交方式");
+          u.put("manualSubmit", p.get("manualSubmit"));
         }
         u.putAll(p.pick("auto shuffle dark"));
         db.save("user", u);

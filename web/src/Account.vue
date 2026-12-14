@@ -144,6 +144,20 @@ async function update() {
       </div>
       <div class="card stack">
         <h3><SlidersHorizontal />偏好设置</h3>
+        <template v-if="!m.admin">
+          <b>练习提交方式（单选、判断）</b>
+          <a-radio-group
+            aria-label="练习提交方式"
+            :value="!!s.me.manualSubmit"
+            @change="s.act('profile', { manualSubmit: $event.target.value })"
+          >
+            <a-radio :value="false">点选即提交</a-radio>
+            <a-radio :value="true">手动提交</a-radio>
+          </a-radio-group>
+          <small v-if="s.me.manualSubmit"
+            >可反复改选，点击底部「提交」后判分。</small
+          >
+        </template>
         <label
           class="row between"
           v-for="[key, label] in m.admin

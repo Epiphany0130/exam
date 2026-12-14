@@ -12,7 +12,7 @@ export const headers = () => ({ "X-Session": localStorage.passup || "" });
 export async function api(action: string, data: any = {}): Promise<Row> {
   try {
     let file = data instanceof FormData;
-    let res = await fetch("/api/" + action, {
+    let res = await fetch(import.meta.env.BASE_URL + "api/" + action, {
       method: "POST",
       headers: file
         ? headers()

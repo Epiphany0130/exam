@@ -9,3 +9,6 @@ data/
 .DS_Store
 web/test-results/
 certs/
+
+# Local student records
+/信管本2401班综合素质测评成绩统计表.xlsx

@@ -23,3 +23,12 @@ export function streak(times: number[], now = Date.now()) {
   while (days.has(d--)) n++;
   return n;
 }
+
+export function groupQuestionIndices(questions: { type: string }[]) {
+  const groups = new Map<string, number[]>();
+  questions.forEach(({ type }, index) => {
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type)!.push(index);
+  });
+  return Array.from(groups, ([type, indices]) => ({ type, indices }));
+}

@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { rank, choice, streak } from "./rules";
+import { rank, choice, streak, groupQuestionIndices } from "./rules";
 it("P04 multiple choice toggle", () =>
   expect(choice("AC", "A", true)).toBe("C"));
 it("P09 ties", () =>
@@ -34,4 +34,16 @@ it("P06 shows planned points until a selection replaces the plan", () => {
     count: 2,
     points: 9,
   });
+});
+
+it("groups by first appearance while preserving original question indices", () => {
+  expect(
+    groupQuestionIndices(
+      ["判断", "单选", "判断", "简答"].map((type) => ({ type })),
+    ),
+  ).toEqual([
+    { type: "判断", indices: [0, 2] },
+    { type: "单选", indices: [1] },
+    { type: "简答", indices: [3] },
+  ]);
 });

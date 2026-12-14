@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import AnswerSheet from "./AnswerSheet.vue";
 import { ref, computed, onUnmounted } from "vue";
 import { use, api, opts, types, levels, type Row } from "./store";
 import Question from "./Question.vue";
 import { useRouter } from "vue-router";
-import { message } from "ant-design-vue";
+import { Drawer, message } from "ant-design-vue";
 import { streak } from "./rules";
 import Books from "./Books.vue";
 import QuickIcon from "./QuickIcon.vue";
@@ -27,6 +28,9 @@ const q = computed(() => r.value?.questions[r.value.index]),
   events = computed(() =>
     s.stats.events.filter((e) => e.subject === s.subject),
   );
+const instant = computed(
+  () => !s.me.manualSubmit && ["单选", "判断"].includes(q.value?.type),
+);
 const router = useRouter();
 const expanded = ref(false),
   subjectsOpen = ref(false);
@@ -96,7 +100,21 @@ const totalFor = (key: string) =>
   s.bank.questions.filter(
     (x) => x.subject === s.subject && (!key || s.bank[key].includes(x.id)),
   ).length;
+const mobile = window.matchMedia("(max-width: 760px)");
+const compact = ref(mobile.matches);
+const sheetOpen = ref(false);
+function updateLayout() {
+  compact.value = mobile.matches;
+  sheetOpen.value = false;
+}
+mobile.addEventListener("change", updateLayout);
+onUnmounted(() => mobile.removeEventListener("change", updateLayout));
+
 let timer: number;
+function openSheet() {
+  clearTimeout(timer);
+  sheetOpen.value = true;
+}
 function set(x) {
   r.value = x;
   val.value = q.value.value || "";
@@ -106,6 +124,7 @@ async function open(restart = false) {
   set(await api("practice", { ...f.value, subject: s.subject, restart }));
 }
 async function go(index) {
+  sheetOpen.value = false;
   clearTimeout(timer);
   if (!busy.value && r.value)
     set(await api("position", { id: r.value.id, index }));
@@ -124,6 +143,7 @@ async function answer(right?: boolean) {
     );
     if (
       s.me.auto &&
+      !sheetOpen.value &&
       q.value.right &&
       r.value!.index + 1 < r.value!.questions.length
     )
@@ -339,7 +359,7 @@ onUnmounted(() => clearTimeout(timer));
       </div></a-modal
     >
   </div>
-  <div v-else class="split">
+  <div v-else class="split practice-session">
     <div class="card stack">
       <div class="row between">
         <a-button type="text" @click="exit"
@@ -356,16 +376,37 @@ onUnmounted(() => clearTimeout(timer));
         :q="q"
         v-model="val"
         :back="r.mode === '背题'"
+        :submitting="busy"
+        :instant="instant"
         @answer="answer"
       />
-      <div class="row between">
-        <a-button :disabled="!r.index" @click="go(r.index - 1)">上一题</a-button
-        ><a-button
-          v-if="f.list === 'wrong'"
+      <a-button
+        v-if="compact && f.list === 'wrong'"
+        @click="s.act('removeWrong', { id: q.id })"
+        >移出错题本</a-button
+      >
+      <div class="row between practice-controls">
+        <a-button :disabled="!r.index" @click="go(r.index - 1)"
+          >上一题</a-button
+        >
+        <a-button v-if="compact" @click="openSheet">答题卡</a-button>
+        <a-button
+          v-else-if="f.list === 'wrong'"
           @click="s.act('removeWrong', { id: q.id })"
           >移出错题本</a-button
-        ><a-button
+        >
+        <a-button
+          v-if="!instant && !q.answer && r.mode !== '背题'"
           type="primary"
+          :loading="busy"
+          :disabled="!val.trim()"
+          @click="answer()"
+          >提交</a-button
+        >
+        <a-button
+          v-else
+          type="primary"
+          :disabled="busy"
           @click="r.index + 1 === r.questions.length ? exit() : go(r.index + 1)"
           >{{
             r.index + 1 === r.questions.length ? "结束练习" : "下一题"
@@ -373,17 +414,23 @@ onUnmounted(() => clearTimeout(timer));
         >
       </div>
     </div>
-    <div class="card stack">
-      <h3>答题卡</h3>
-      <div class="row">
-        <a-button
-          v-for="(item, i) in r.questions"
-          :type="i === r.index ? 'primary' : 'default'"
-          :danger="item.right === false"
-          @click="go(i)"
-          >{{ Number(i) + 1 }}{{ item.right ? "✓" : "" }}</a-button
-        >
-      </div>
-    </div>
+    <component
+      :is="compact ? Drawer : 'div'"
+      v-bind="
+        compact
+          ? {
+              open: sheetOpen,
+              title: '答题卡',
+              placement: 'bottom',
+              height: '65dvh',
+              destroyOnClose: true,
+            }
+          : { class: 'card stack' }
+      "
+      @close="sheetOpen = false"
+    >
+      <h3 v-if="!compact">答题卡</h3>
+      <AnswerSheet :questions="r.questions" :current="r.index" @select="go" />
+    </component>
   </div>
 </template>
