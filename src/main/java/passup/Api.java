@@ -1,0 +1,133 @@
+package passup;
+import java.util.*;
+import java.util.stream.*;
+import org.springframework.beans.factory.annotation.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.*;
+import static passup.D.*;
+
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import jakarta.servlet.http.HttpServletRequest;
+@RestController
+public class Api {
+ @Autowired Records db;
+ @Autowired StringRedisTemplate redis;
+ @Value("${admin.password:}") String bootstrap;
+ final BCryptPasswordEncoder crypt=new BCryptPasswordEncoder();
+ final Map<String,Integer> rates=new java.util.concurrent.ConcurrentHashMap<>();
+ @ExceptionHandler({ResponseStatusException.class,IllegalArgumentException.class,ClassCastException.class})
+ ResponseEntity<D> error(Exception e){
+ return ResponseEntity.badRequest().body(new D("error",e instanceof ResponseStatusException r?r.getReason():"输入格式不正确"));
+ }
+ @PostMapping("/api/{action}")
+ public D post(@RequestHeader(value="X-Session",defaultValue="") String token,@PathVariable String action,@RequestBody D p,HttpServletRequest request){
+ if(Set.of("login","recover","register").contains(action)){
+ String key="passup:"+request.getRemoteAddr()+":"+System.currentTimeMillis()/60000;
+ if(System.getenv("REDIS_HOST")!=null){
+ Long n=redis.opsForValue().increment(key);if(n==1)redis.expire(key,java.time.Duration.ofMinutes(2));check(n<=30,"请稍后重试");
+ }else{rates.keySet().removeIf(k->!k.endsWith(":"+System.currentTimeMillis()/60000));check(rates.merge(key,1,Integer::sum)<=30,"请稍后重试");}
+ }
+ return transaction.run(token,action,p);
+ }
+ @org.springframework.context.annotation.Lazy @Autowired Api transaction;
+ D user(String token){
+ var session=db.find("session",token);
+ check(session!=null&&session.time("until")>System.currentTimeMillis(),"请重新登录");
+ var u=db.get("user",session.s("owner"));
+ check(!u.yes("disabled")&&u.s("epoch").equals(session.s("epoch")),"请重新登录");return u;
+ }
+ D login(D u){
+ check(!u.yes("disabled"),"账号已停用");
+ var s=db.save("session",new D("owner",u.s("id"),"until",System.currentTimeMillis()+604800000,"epoch",u.s("epoch")));
+ return new D("token",s.s("id"));
+ }
+ D info(D u){return u.pick("id name username major group admin disabled balance auto shuffle dark");}
+ D config(){var c=db.find("config","site");return c==null?new D("id","site","gift",30,"rate",50,"contact","请联系管理员"):c;}
+ void password(D u,D p){
+ String value=p.req("password");check(value.length()>=8&&value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=72,"密码须为 8 至 72 字节，且至少 8 个字符");
+ u.add("password",crypt.encode(value),"epoch",id());
+ }
+ String reset(D u,D p){
+ password(u,p);String code=id();u.add("recovery",crypt.encode(code));db.save("user",u);return code;
+ }
+ void organization(D p){
+ var g=db.get("group",p.req("group"));check(g.s("type").equals("class")&&g.s("parent").equals(p.req("major")),"班级与专业不匹配");
+ }
+ D account(D p){return db.all("user").stream().filter(u->u.s("username").equalsIgnoreCase(p.req("username"))).findFirst().orElse(null);}
+ D create(D p,boolean byAdmin){
+ D invite=null;
+ if(!byAdmin){invite=db.get("invite",p.req("code"));check(invite.i("uses")>0&&invite.time("expires")>System.currentTimeMillis(),"邀请码已失效");}
+ organization(p);p.req("name");check(!p.req("username").equalsIgnoreCase("admin")&&account(p)==null,"用户名已占用");
+ D u=p.pick("name username group major email").add("balance",0);
+ String code=reset(u,p);
+ if(invite!=null)db.save("invite",invite.add("uses",invite.i("uses")-1));
+ int gift=config().i("gift");if(gift>0)change(u,gift,"注册赠送","system",id());
+ return byAdmin?info(u).add("recovery",code):login(u).add("recovery",code);
+ }
+ void change(D u,int amount,String why,String actor,String ref){
+ int balance=Math.addExact(u.i("balance"),amount);check(balance>=0,"余额不足");
+ db.save("user",u.add("balance",balance));
+ db.save("ledger",new D("id",ref,"owner",u.s("id"),"amount",amount,"balance",balance,"reason",why,"actor",actor,"at",System.currentTimeMillis()));
+ }
+ @Transactional(isolation=Isolation.READ_COMMITTED)
+ public D run(String token,String action,D p){
+ db.lock();long now=System.currentTimeMillis();
+ switch(action){
+ case "groups":return items(db.all("group"));
+ case "register":return create(p,false);
+ case "login":{
+ D u=account(p);
+ if(u==null&&p.s("username").equals("admin")&&!bootstrap.isBlank()&&bootstrap.equals(p.s("password"))){
+ u=new D("admin",true,"username","admin","name","管理员");password(u,p);db.save("user",u);
+ }
+ check(u!=null&&crypt.matches(p.req("password"),u.s("password")),"账号或密码错误");
+ db.save("user",u.add("last",now));return login(u);}
+ case "recover":{
+ D u=account(p);
+ check(u!=null&&!u.yes("disabled")&&crypt.matches(p.s("recovery"),u.s("recovery"))&&(u.s("email").isEmpty()||u.s("email").equals(p.s("email"))),"恢复信息不匹配");
+ return new D("recovery",reset(u,p));}
+ }
+ D u=user(token);String uid=u.s("id");
+ switch(action){
+ case "me":return info(u).add("config",config().pick("gift rate contact"),"email",u.s("email"));
+ case "logout":db.delete("session",token);return new D();
+ case "profile":{
+ if(p.containsKey("email")||!p.s("password").isEmpty()){
+ check(crypt.matches(p.req("old"),u.s("password")),"原密码错误");
+ if(p.containsKey("email"))u.put("email",p.s("email"));
+ if(!p.s("password").isEmpty())password(u,p);}
+ u.putAll(p.pick("auto shuffle dark"));db.save("user",u);return info(u);}
+ }
+ check(u.yes("admin"),"需要管理员权限");
+ switch(action){
+ case "users":return items(db.all("user").stream().filter(x->!x.yes("deleted")).map(this::info).toList());
+ case "createUser":return create(p,true);
+ case "editUser":{
+ D x=db.get("user",p.req("id"));check(!x.yes("admin"),"不可修改管理员");
+ if(p.containsKey("group"))organization(p);
+ if(p.yes("deleted"))p.add("disabled",true);
+ if(p.yes("disabled"))x.put("epoch",id());
+ x.putAll(p.pick("name major group disabled deleted"));db.save("user",x);
+ return p.s("password").isEmpty()?info(x):new D("recovery",reset(x,p));}
+ case "invite":{
+ check(p.i("count")>0&&p.i("count")<=100&&p.i("uses")>0&&p.time("expires")>now,"数量、次数或有效期无效");
+ return items(IntStream.range(0,p.i("count")).mapToObj(i->db.save("invite",p.pick("uses expires").add("total",p.i("uses")))).toList());}
+ case "invites":return items(db.all("invite"));
+ case "group":{
+ p.req("name");boolean major=p.req("type").equals("major");
+ if(!major)check(db.get("group",p.req("parent")).s("type").equals("major"),"请选择专业");
+ if(!p.s("id").isEmpty()){
+ var g=db.get("group",p.s("id"));
+ if(p.yes("remove")){
+ check(db.all("user").stream().noneMatch(x->x.containsValue(g.s("id")))&&db.all("group").stream().noneMatch(x->x.s("parent").equals(g.s("id"))),"仍有关联记录");
+ db.delete("group",g.s("id"));return new D();}
+ return db.save("group",g.add("name",p.s("name")));}
+ return db.save("group",p.pick("name type parent"));}
+ default:throw new IllegalArgumentException();
+ }
+ }
+ static D items(Object rows){return new D("items",rows);}
+}
