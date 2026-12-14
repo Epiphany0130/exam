@@ -1,0 +1,52 @@
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: passup
+      MYSQL_USER: passup
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  api:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://db:3306/passup?allowPublicKeyRetrieval=true&useSSL=false&characterEncoding=UTF-8
+      DB_USER: passup
+      DB_PASSWORD: ${DB_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      REDIS_HOST: redis
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      MIMO_KEY: ${MIMO_KEY:-}
+      MIMO_URL: ${MIMO_URL:-https://api.xiaomimimo.com/v1}
+      MIMO_MODEL: ${MIMO_MODEL:-mimo-v2.6-flash}
+      MIMO_INPUT: ${MIMO_INPUT:-1}
+      MIMO_OUTPUT: ${MIMO_OUTPUT:-2}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./certs:/certs:ro
+    depends_on: [api]
+volumes:
+  mysql:

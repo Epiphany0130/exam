@@ -1,0 +1,8 @@
+.git
+.env*
+web/node_modules
+web/test-results
+web/dist
+target
+data
+certs
