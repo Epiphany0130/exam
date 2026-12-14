@@ -77,4 +77,14 @@ class FlowTest {
  assertEquals(2000,Tutor.limit(6000,50,1,2));
  assertThrows(Exception.class,()->Tutor.limit(10001,50,1,2));
  }
+ @Autowired Imports imports;
+ @Test void P03(){
+ String sub=subject();D q=question(sub,"单选");
+ D copy=q.pick("subject title type options answer level").add("ref",id(),"options",java.util.List.of("乙","甲","丙"));
+ var body=new D("rows",java.util.List.of(copy));
+ assertEquals("重复",imports.confirm(admin.s("token"),body).rows("items").getFirst().s("result"));
+ copy.put("keep",true);
+ imports.confirm(admin.s("token"),body);imports.confirm(admin.s("token"),body);
+ assertEquals(2,db.all("question").stream().filter(x->x.s("subject").equals(sub)).count());
+ }
 }
