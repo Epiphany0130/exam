@@ -1,0 +1,87 @@
+import { defineStore } from "pinia";
+import { message, Modal } from "ant-design-vue";
+export type Row = Record<string, any>;
+export const types = ["单选", "多选", "判断", "填空", "简答"],
+  levels = ["简单", "中等", "困难"];
+export const when = (t) =>
+  new Date(t).toLocaleString("zh-CN", { hour12: false });
+export const opts = (rows: any[]) =>
+  rows.map((r) => ({ value: r.id ?? r, label: r.name ?? r.title ?? r }));
+export const headers = () => ({ "X-Session": localStorage.passup || "" });
+export async function api(action: string, data: any = {}): Promise<Row> {
+  try {
+    let file = data instanceof FormData;
+    let res = await fetch("/api/" + action, {
+      method: "POST",
+      headers: file
+        ? headers()
+        : { ...headers(), "Content-Type": "application/json" },
+      body: file ? data : JSON.stringify(data),
+    });
+    let body = await res.json();
+    if (!res.ok) throw Error(body.error || "请求失败，请检查输入后重试");
+    return body;
+  } catch (e: any) {
+    message.error(e.message);
+    if (e.message === "请重新登录") {
+      localStorage.removeItem("passup");
+      location.reload();
+    }
+    throw e;
+  }
+}
+export function recovery(r: Row) {
+  if (r.recovery)
+    Modal.info({
+      title: "请保存恢复码，仅显示一次",
+      content: r.recovery,
+      okText: "已保存",
+    });
+}
+export const use = defineStore("passup", {
+  state: () => ({
+    me: {} as Row,
+    groups: [] as Row[],
+    bank: { categories: [], questions: [], favorite: [], wrong: [] } as Row,
+    subject: "",
+    stats: { events: [], board: [] } as Row,
+    news: { notices: [], feedback: [] } as Row,
+    attempts: [] as Row[],
+    papers: [] as Row[],
+    edit: "",
+  }),
+  getters: {
+    subjects: (s) => s.bank.categories.filter((c) => c.type === "subject"),
+    cats:
+      (s) =>
+      (type, subject = s.subject) =>
+        s.bank.categories.filter(
+          (c) => c.type === type && c.subject === subject,
+        ),
+    name: (s) => (id) =>
+      [...s.bank.categories, ...s.groups].find((x) => x.id === id)?.name || "—",
+  },
+  actions: {
+    async refresh() {
+      this.groups = (await api("groups")).items;
+      if (!localStorage.passup) return;
+      this.me = await api("me");
+      this.bank = await api("bank");
+      if (!this.subjects.some((c) => c.id === this.subject))
+        this.subject = this.subjects[0]?.id || "";
+      this.stats = await api("stats");
+      this.news = await api("news");
+      this.attempts = (await api("attempts")).items.sort(
+        (a, b) => b.end - a.end,
+      );
+      this.papers = (await api("papers")).items;
+    },
+    async act(action: string, p: any = {}) {
+      const r = await api(action, p);
+      recovery(r);
+      await this.refresh();
+      message.success("已更新");
+      return r;
+    },
+  },
+});

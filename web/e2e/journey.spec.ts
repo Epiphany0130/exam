@@ -1,0 +1,101 @@
+import { test, expect } from "@playwright/test";
+test("admin setup, student registration, practice and exam", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 400) console.log(r.status(), r.url());
+  });
+  let token = "";
+  async function api(action, data) {
+    const r = await request.post("/api/" + action, {
+      data,
+      headers: { "X-Session": token },
+    });
+    expect(r.ok(), action + " " + (r.ok() ? "" : await r.text())).toBeTruthy();
+    return r.json();
+  }
+  token = (await api("login", { username: "admin", password: "TestPass123" }))
+    .token;
+  const major = (await api("group", { name: "软件工程", type: "major" })).id;
+  const group = (
+    await api("group", { parent: major, name: "一班", type: "class" })
+  ).id;
+  const code = (
+    await api("invite", { count: 1, uses: 1, expires: Date.now() + 600000 })
+  ).items[0].id;
+  const subject = (await api("category", { type: "subject", name: "数学" })).id;
+  const question = await api("question", {
+    subject,
+    title: "一加一等于几？",
+    options: ["二", "三"],
+    answer: "A",
+    type: "单选",
+    level: "简单",
+  });
+  await api("paper", {
+    subject,
+    title: "数学期末",
+    open: Date.now() - 100,
+    close: Date.now() + 600000,
+    minutes: 10,
+    limit: 1,
+    questions: [{ id: question.id, points: 5 }],
+    published: true,
+  });
+  await page.goto("/");
+  const click = async (text: string) =>
+    page.getByText(text, { exact: true }).first().click({ timeout: 8000 });
+  const fill = async (text: string, v: string) =>
+    page.getByPlaceholder(text).first().fill(v);
+  await click("注册");
+  await fill("用户名", "xiaolin");
+  await fill("设置新密码", "Passup123");
+  await fill("真实姓名", "小林");
+  for (const [i, name] of ["软件工程", "一班"].entries()) {
+    await page.locator(".ant-select").nth(i).click();
+    await click(name);
+  }
+  await fill("邀请码", code);
+  await page.locator("button[type=submit]").click();
+  await click("已保存");
+  await expect(page.getByText("分科练习")).toBeVisible();
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await width()).toBe(360);
+  await click("开始 / 继续练习");
+  await click("二");
+  await expect(page.getByText("回答正确")).toBeVisible();
+  await click("结束练习");
+  await click("考试");
+  await click("参加考试");
+  await click("二");
+  await expect(page.getByText("参考答案")).toHaveCount(0);
+  await page.locator("main").getByText("交卷", { exact: true }).click();
+  await page.locator(".ant-modal-confirm .ant-btn-primary").click();
+  await expect(page.getByText("待阅卷")).toBeVisible();
+  const attempt = (await api("attempts", {})).items[0];
+  expect(
+    (await api("score", { id: attempt.id, publish: true, scores: [] })).total,
+  ).toBe(5);
+  await click("← 返回");
+  await expect(page.getByText(/已发布 5 \/ 5/)).toBeVisible();
+  await click("统计");
+  await expect(page.getByText("学习统计")).toBeVisible();
+  expect(await width()).toBe(360);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.evaluate((t) => (localStorage.passup = t), token);
+  await page.reload();
+  await expect(page.getByText("数据看板")).toBeVisible();
+  for (const [tab, heading] of [
+    ["题库", "题库管理"],
+    ["用户", "用户管理"],
+    ["运营", "公告管理"],
+    ["考试", "试卷与阅卷"],
+  ]) {
+    await page.locator("nav").getByText(tab).click();
+    await expect(page.getByText(heading)).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});

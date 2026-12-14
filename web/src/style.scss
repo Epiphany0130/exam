@@ -1,0 +1,395 @@
+* {
+  box-sizing: border-box;
+}
+body,
+button,
+input {
+  font-family: Inter, "PingFang SC", system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: inherit;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+  line-height: 1.48;
+}
+h1 {
+  font-size: clamp(25px, 4vw, 34px);
+  letter-spacing: -0.6px;
+}
+h2 {
+  font-size: 21px;
+}
+h3 {
+  font-size: 17px;
+}
+p,
+small,
+.muted {
+  color: var(--quiet);
+}
+.shell {
+  --bg: #f8f8f2;
+  --card: #fff;
+  --ink: #19372e;
+  --quiet: #65786e;
+  --line: #e3e9e1;
+  --mint: #ddf4e8;
+  --green: #137455;
+  --warm: #ffefd9;
+  --orange: #a85814;
+  --red: #bc4943;
+  --bad: #fceae6;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100dvh;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.dark {
+  --bg: #14221e;
+  --card: #1c302a;
+  --ink: #f0f7ed;
+  --quiet: #acc0b8;
+  --line: #324941;
+  --mint: #254d3e;
+  --green: #88dfb8;
+  --warm: #493725;
+  --orange: #f9ba7d;
+  --bad: #532e29;
+  --red: #ffaca3;
+  color-scheme: dark;
+}
+.wrap {
+  max-width: 1120px;
+  margin: auto;
+  padding: 0 24px;
+}
+main.wrap {
+  padding-top: 32px;
+  padding-bottom: 100px;
+}
+header {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  .wrap {
+    height: 76px;
+  }
+}
+.logo,
+nav,
+nav button,
+.row,
+.stack,
+.center,
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.stack {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 16px;
+  flex-wrap: nowrap;
+}
+.row > * {
+  min-width: 0;
+}
+.between,
+.hero {
+  justify-content: space-between;
+}
+.center {
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 18px;
+}
+.logo {
+  font-size: 23px;
+  font-weight: 850;
+  letter-spacing: -1px;
+  color: var(--green);
+  gap: 5px;
+}
+nav button,
+.avatar,
+.pill {
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 30px;
+  padding: 9px 17px;
+  color: var(--quiet);
+  gap: 7px;
+}
+nav button.active,
+.pill,
+.avatar {
+  background: var(--mint);
+  color: var(--green);
+}
+.avatar,
+.pill {
+  padding: 5px 12px;
+}
+.pill {
+  font-size: 13px;
+}
+.warm {
+  color: var(--orange);
+  background: var(--warm);
+}
+.grid,
+.split,
+.metrics,
+.login {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 18px;
+}
+.split {
+  grid-template-columns: minmax(0, 1.8fr) minmax(285px, 1fr);
+  align-items: start;
+}
+.grid > *,
+.split > *,
+.stack > * {
+  min-width: 0;
+}
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+.card,
+.login,
+.hero {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 22px;
+  padding: 22px;
+  box-shadow: 0 4px 14px #253f2506;
+}
+.card .card {
+  padding: 14px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.hero {
+  background: var(--mint);
+  border: none;
+  padding: 32px;
+}
+.hero p {
+  margin-top: 7px;
+}
+.metric {
+  font-size: 29px;
+  font-weight: 720;
+  letter-spacing: -1px;
+}
+.login {
+  width: min(840px, 100%);
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+.login > * {
+  padding: 44px;
+}
+.login aside {
+  background: #ddf4e8;
+  position: relative;
+  overflow: hidden;
+  min-height: 430px;
+}
+.login h1 {
+  font-size: 44px;
+  margin: 40px 0 8px;
+}
+.login form {
+  justify-content: center;
+}
+.art {
+  position: absolute;
+  bottom: -5px;
+  right: 26px;
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  color: #19372e;
+}
+.art i {
+  background: #98d8b5;
+  border-radius: 18px 18px 0 0;
+  width: 64px;
+  height: 56px;
+  transform: skew(-12deg);
+}
+.art i:nth-child(2) {
+  height: 102px;
+  background: #4bab81;
+}
+.art i:nth-child(3) {
+  height: 150px;
+  background: #157555;
+}
+.art svg {
+  position: absolute;
+  right: -15px;
+  bottom: 100px;
+  background: #ffbb73;
+  border-radius: 50%;
+}
+.ant-select {
+  min-width: 115px;
+  max-width: 100%;
+}
+.row .ant-select {
+  flex: 1;
+}
+.ant-input-number {
+  max-width: 100%;
+}
+img {
+  max-width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+}
+.line {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.scroll {
+  overflow: auto;
+  max-height: 65vh;
+}
+.ok {
+  color: var(--green);
+}
+.bad {
+  color: var(--red);
+}
+.grow {
+  flex: 1;
+}
+.rich {
+  overflow: auto;
+  line-height: 1.85;
+}
+.rich p {
+  color: inherit;
+}
+.rich pre {
+  white-space: pre-wrap;
+}
+.pick {
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+}
+.pick.active,
+.pick.ok {
+  background: var(--mint);
+  border-color: var(--green);
+}
+.pick.bad {
+  background: var(--bad);
+  border-color: var(--red);
+}
+.pick b {
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 2px 9px;
+}
+.pick[disabled] {
+  cursor: default;
+}
+.card button:hover {
+  filter: brightness(0.95);
+}
+@media (max-width: 760px) {
+  .wrap {
+    padding: 0 15px;
+  }
+  main.wrap {
+    padding-top: 18px;
+    padding-bottom: 116px;
+  }
+  header .wrap {
+    height: 62px;
+  }
+  nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    justify-content: space-around;
+    gap: 0;
+    z-index: 20;
+  }
+  nav button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 15px;
+  }
+  .split,
+  .login {
+    grid-template-columns: 100%;
+  }
+  .card,
+  .hero {
+    padding: 16px;
+    border-radius: 17px;
+  }
+  .login > * {
+    padding: 24px;
+  }
+  .login aside {
+    min-height: 150px;
+  }
+  .login h1 {
+    font-size: 24px;
+    margin: 14px 0;
+  }
+  .login aside p {
+    display: none;
+  }
+  .art {
+    transform: scale(0.58);
+    transform-origin: bottom right;
+  }
+  .row {
+    gap: 8px;
+  }
+  .ant-segmented {
+    max-width: 100%;
+    overflow: auto;
+  }
+  .metric {
+    font-size: 24px;
+  }
+  .stack {
+    gap: 12px;
+  }
+}

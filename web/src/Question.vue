@@ -1,0 +1,178 @@
+<script setup lang="ts">
+import { ref, computed } from "vue";
+import { choice } from "./rules";
+import { api, use, headers, type Row } from "./store";
+import Rich from "./Rich.vue";
+import { message } from "ant-design-vue";
+const props = defineProps<{
+  q: Row;
+  live?: boolean;
+  review?: boolean;
+  back?: boolean;
+}>();
+const value = defineModel<string>({ default: "" });
+const emit = defineEmits(["answer"]);
+const s = use(),
+  ask = ref(""),
+  chat = ref<Row[]>([]),
+  show = ref(false),
+  busy = ref(false),
+  feedback = ref(""),
+  report = ref(false);
+const letter = (i: number) => String.fromCharCode(i + 65);
+const visible = computed(() => !props.live && !!props.q.answer);
+const multi = computed(() => props.q.type === "多选");
+function select(i) {
+  value.value = choice(value.value, letter(i), multi.value);
+  if (!multi.value && !props.live) emit("answer");
+}
+async function history() {
+  show.value = true;
+  chat.value = (await api("tutor/history", { id: props.q.id })).items;
+}
+async function send() {
+  if (busy.value) return;
+  const text = ask.value.trim() || "请引导我理解这道题";
+  busy.value = true;
+  ask.value = "";
+  chat.value.push({ text, reply: "" });
+  let last = chat.value.at(-1)!;
+  try {
+    const res = await fetch("/api/tutor/stream", {
+      method: "POST",
+      headers: { ...headers(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: crypto.randomUUID(), text, id: props.q.id }),
+    });
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "",
+      ok = false;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop()!;
+      for (const line of lines) {
+        const part = JSON.parse(line);
+        if (part.error) throw Error(part.error);
+        if (part.delta) last.reply += part.delta;
+        if (part.done) ok = true;
+      }
+    }
+    if (!ok) throw Error("讲解未完成，请重试");
+  } catch (e: any) {
+    message.error(e.message);
+    chat.value.pop();
+    ask.value = text;
+  } finally {
+    busy.value = false;
+    s.me = await api("me");
+  }
+}
+</script>
+<template>
+  <div class="stack">
+    <div class="row between">
+      <span class="pill">{{ q.type }} · {{ q.level }}</span
+      ><small v-if="q.points">{{ q.score ?? "—" }} / {{ q.points }} 分</small>
+      <a-button
+        v-if="!live && !s.me.admin"
+        type="text"
+        @click="s.act('favorite', { id: q.id })"
+        >{{ s.bank.favorite.includes(q.id) ? "★ 已收藏" : "☆ 收藏" }}</a-button
+      >
+    </div>
+    <h3><Rich :text="q.title" /></h3>
+    <img v-if="q.image" :src="q.image" />
+    <template v-if="['判断', '单选', '多选'].includes(q.type)">
+      <button
+        v-for="i in q.order"
+        class="pick"
+        :disabled="visible || review"
+        :class="{
+          active: value.includes(letter(i)),
+          ok: visible && q.answer.includes(letter(i)),
+          bad:
+            visible &&
+            value.includes(letter(i)) &&
+            !q.answer.includes(letter(i)),
+        }"
+        @click="select(i)"
+      >
+        <b>{{ letter(i) }}</b
+        ><Rich :text="q.options[i]" /><small v-if="value.includes(letter(i))"
+          >已选</small
+        ><small v-if="visible && q.answer.includes(letter(i))">✓</small>
+      </button>
+    </template>
+    <a-textarea
+      v-else
+      v-model:value="value"
+      :disabled="visible || review"
+      :rows="4"
+      placeholder="输入你的答案"
+    />
+    <a-button
+      v-if="
+        !live &&
+        !review &&
+        !visible &&
+        (multi || ['填空', '简答'].includes(q.type))
+      "
+      type="primary"
+      :disabled="!value.trim()"
+      @click="emit('answer')"
+      >提交答案</a-button
+    >
+    <div v-if="visible" class="card stack">
+      <b v-if="q.right !== undefined" :class="q.right ? 'ok' : 'bad'">{{
+        q.right ? "回答正确" : "回答错误"
+      }}</b>
+      <b>参考答案</b><Rich :text="q.answer" /><Rich :text="q.explanation" />
+      <div v-if="!review && !back && q.right === undefined" class="row">
+        <span>自评</span
+        ><a-button @click="emit('answer', false)">答错了</a-button
+        ><a-button type="primary" @click="emit('answer', true)"
+          >答对了</a-button
+        >
+      </div>
+      <div v-if="!s.me.admin" class="row">
+        <a-button @click="history">AI 讲题 · 1 积分 / 轮</a-button
+        ><a-button type="text" @click="report = true">题目纠错</a-button>
+      </div>
+    </div>
+    <a-modal
+      v-model:open="report"
+      title="反馈题目错误"
+      ok-text="提交"
+      cancel-text="取消"
+      @ok="
+        async () => {
+          await s.act('feedback', { question: q.id, text: feedback });
+          report = false;
+        }
+      "
+      ><a-textarea v-model:value="feedback" placeholder="请描述错误"
+    /></a-modal>
+    <a-drawer v-model:open="show" title="AI 讲题" width="min(480px,100vw)"
+      ><div class="stack">
+        <div v-for="c in chat" class="stack">
+          <b>{{ c.text }}</b
+          ><Rich :text="c.reply || '正在思考…'" />
+        </div>
+        <p>剩余 {{ s.me.balance }} 积分 · 每轮 1 积分</p>
+        <p v-if="!s.me.balance">{{ s.me.config.contact }}</p>
+        <a-textarea
+          v-model:value="ask"
+          placeholder="想先了解哪一步？"
+        /><a-button
+          type="primary"
+          :disabled="!s.me.balance"
+          :loading="busy"
+          @click="send"
+          >{{ ask ? "发送" : "开始讲解" }}</a-button
+        >
+      </div></a-drawer
+    >
+  </div>
+</template>
