@@ -62,4 +62,19 @@ class FlowTest {
  assertEquals(2,call(admin,"score","id",key,"scores",java.util.List.of(2),"publish",true).i("total"));
  assertThrows(Exception.class,()->call(student,"start","id",paper.s("id")));
  }
+ @Autowired Tutor tutor;
+ @Test void P11(){
+ String username=call(student,"me").s("username");String ref=id();
+ for(int i=0;i<2;i++)call(admin,"credit","rows",java.util.List.of(new D("username",username,"ref",ref,"amount",250)));
+ assertEquals(280,call(student,"me").i("balance"));
+ var q=question(subject(),"单选");
+ var request=new D("ref",id(),"id",q.s("id"),"text","讲一下");
+ D r=tutor.reserve(student.s("token"),request);
+ assertEquals(279,call(student,"me").i("balance"));
+ tutor.finish(r,"",false,new D());tutor.finish(r,"",false,new D());
+ assertEquals(280,call(student,"me").i("balance"));
+ assertThrows(Exception.class,()->tutor.reserve(student.s("token"),request));
+ assertEquals(2000,Tutor.limit(6000,50,1,2));
+ assertThrows(Exception.class,()->Tutor.limit(10001,50,1,2));
+ }
 }

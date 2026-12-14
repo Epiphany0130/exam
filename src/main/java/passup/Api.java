@@ -96,6 +96,7 @@ public class Api {
  switch(action){
  case "me":return info(u).add("config",config().pick("gift rate contact"),"email",u.s("email"));
  case "logout":db.delete("session",token);return new D();
+ case "ledger":return items(db.all("ledger").stream().filter(x->u.yes("admin")||x.s("owner").equals(uid)).toList());
  case "profile":{
  if(p.containsKey("email")||!p.s("password").isEmpty()){
  check(crypt.matches(p.req("old"),u.s("password")),"原密码错误");
@@ -109,6 +110,15 @@ public class Api {
  switch(action){
  case "users":return items(db.all("user").stream().filter(x->!x.yes("deleted")).map(this::info).toList());
  case "createUser":return create(p,true);
+ case "config":check(p.i("gift")>=0&&p.i("rate")>0,"配置无效");return db.save("config",p.pick("gift rate contact").add("id","site"));
+ case "credit":{
+ var results=new ArrayList<D>();
+ for(D row:p.rows("rows")){
+ String ref="cash-"+row.req("ref");D who=account(row);
+ String error=who==null?"账号无效":db.find("ledger",ref)!=null?"重复凭据":row.i("amount")==0||who.i("balance")+(long)row.i("amount")<0?"金额无效":"";
+ if(error.isEmpty())change(who,row.i("amount"),row.s("reason").isEmpty()?"线下充值":row.s("reason"),uid,ref);
+ results.add(row.add("result",error.isEmpty()?"成功":error));}
+ return items(results);}
  case "editUser":{
  D x=db.get("user",p.req("id"));check(!x.yes("admin"),"不可修改管理员");
  if(p.containsKey("group"))organization(p);
