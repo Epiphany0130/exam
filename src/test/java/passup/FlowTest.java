@@ -40,4 +40,26 @@ class FlowTest {
  }
  assertEquals(4,db.all("event").stream().filter(x->x.s("question").equals(q.s("id"))).count());
  }
+ @Test void P06_P07_P08(){
+ String sub=subject();question(sub,"单选");question(sub,"简答");
+ var counts=new D("单选",1,"简答",1);
+ var a=call(student,"mock","subject",sub,"minutes",20,"counts",counts);
+ assertFalse(a.rows("questions").getFirst().containsKey("answer"));
+ var id=a.s("id");
+ call(student,"save","id",id,"values",java.util.List.of("A","内容"));
+ assertEquals("待自评",call(student,"submit","id",id).s("state"));
+ assertEquals(2,call(student,"score","id",id,"scores",java.util.List.of(0,1),"publish",true).i("total"));
+ assertEquals(2,call(student,"submit","id",id).i("total"));
+ }
+ @Test void publishedExam(){
+ String sub=subject();D q=question(sub,"简答");long now=System.currentTimeMillis();
+ var paper=call(admin,"paper","title","期末","published",true,"subject",sub,"open",now-1,"close",now+60000,"limit",1,"minutes",20,"questions",java.util.List.of(q.add("points",3)));
+ String key=call(student,"start","id",paper.s("id")).s("id");
+ assertEquals(key,call(student,"start","id",paper.s("id")).s("id"));
+ call(student,"submit","id",key,"values",java.util.List.of("test"));
+ assertThrows(Exception.class,()->call(student,"score","id",key,"scores",java.util.List.of(3)));
+ assertThrows(Exception.class,()->call(admin,"score","id",key,"scores",java.util.List.of(4)));
+ assertEquals(2,call(admin,"score","id",key,"scores",java.util.List.of(2),"publish",true).i("total"));
+ assertThrows(Exception.class,()->call(student,"start","id",paper.s("id")));
+ }
 }
