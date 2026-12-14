@@ -94,7 +94,7 @@ class Imports {
  var messages=List.of(msg("system",instruction),msg("user",content));
  var req=tutor.request(messages,false,8192);
  try{
- var res=tutor.http.send(req,HttpResponse.BodyHandlers.ofString());check(res.statusCode()==200,"模型请求失败");
+ var res=tutor.client().send(req,HttpResponse.BodyHandlers.ofString());check(res.statusCode()==200,"模型请求失败");
  var body=parse(res.body());if(body.get("usage")!=null)usage=JSON.convertValue(body.get("usage"),D.class);
  String data=JSON.convertValue(body.rows("choices").getFirst().get("message"),D.class).s("content");
  var rows=parse(data.substring(data.indexOf('{'),data.lastIndexOf('}')+1)).rows("items");

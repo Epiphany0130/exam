@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 @RestController
 public class Api {
  @Autowired Records db;
+ @Autowired Reports reports;
  @Autowired Exams exams;
  @Autowired Study study;
  @Autowired StringRedisTemplate redis;
@@ -106,6 +107,7 @@ public class Api {
  }
  if(Set.of("category","question","bank","practice","answer","position","favorite","removeWrong","resume").contains(action))return study.run(u,action,p);
  if(Set.of("draw","paper","papers","mock","start","attempts","attempt","save","submit","score").contains(action))return exams.run(u,action,p);
+ if(Set.of("stats","dashboard","feedback","resolve","news","notice").contains(action))return reports.run(u,action,p);
  check(u.yes("admin"),"需要管理员权限");
  switch(action){
  case "users":return items(db.all("user").stream().filter(x->!x.yes("deleted")).map(this::info).toList());

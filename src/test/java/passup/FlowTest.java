@@ -87,4 +87,14 @@ class FlowTest {
  imports.confirm(admin.s("token"),body);imports.confirm(admin.s("token"),body);
  assertEquals(2,db.all("question").stream().filter(x->x.s("subject").equals(sub)).count());
  }
+ @Test void P09_P12(){
+ String sub=subject();var q=question(sub,"单选");
+ String id=call(student,"practice","mode","顺序","subject",sub).s("id");
+ call(student,"answer","id",id,"index",0,"value","B");
+ assertEquals(1,call(student,"stats").rows("events").size());
+ var f=call(student,"feedback","question",q.s("id"),"text","答案错误");
+ call(admin,"resolve","id",f.s("id"),"result","已修正");
+ assertEquals("已修正",call(student,"news").rows("feedback").getFirst().s("result"));
+ assertThrows(Exception.class,()->call(student,"dashboard"));
+ }
 }

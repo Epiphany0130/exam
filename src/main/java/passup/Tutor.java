@@ -24,6 +24,9 @@ class Tutor {
  @Value("${mimo.input:1}") double input;
  @Value("${mimo.output:2}") double output;
  final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+ HttpClient client(){return http;}
+ String modelName(){return model;}
+ boolean configured(){return !key.isBlank();}
  static int limit(int tokens,int rate,double in,double out){
  check(in>0&&out>0&&rate>0,"缺少资费配置");
  int budget=(int)Math.floor((500000d/rate-tokens*in)/out);
