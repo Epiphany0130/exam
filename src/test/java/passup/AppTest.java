@@ -1,6 +1,13 @@
 package passup;
-import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
 class AppTest {
- @Test void health(){assertEquals("PassUp",new App().health());}
+
+  @Test
+  void health() {
+    assertEquals("PassUp", new App().health());
+  }
 }

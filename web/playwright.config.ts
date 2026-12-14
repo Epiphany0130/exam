@@ -11,6 +11,8 @@ export default defineConfig({
     {
       command: "java -jar ../target/passup-1.0.jar",
       env: {
+        MIMO_URL: "http://127.0.0.1:19373",
+        MIMO_KEY: "local-test",
         SERVER_PORT: "19371",
         ADMIN_PASSWORD: "TestPass123",
         DB_URL: "jdbc:h2:mem:e2e;MODE=MySQL",

@@ -1,3 +1,39 @@
+import { createServer } from "node:http";
+const stub = createServer(async (req, res) => {
+  let text = "";
+  for await (const data of req) text += data;
+  const body = JSON.parse(text);
+  const usage = { prompt_tokens: 160, completion_tokens: 20 };
+  if (body.stream) {
+    res.setHeader("Content-Type", "text/event-stream");
+    for (const data of [
+      { choices: [{ delta: { content: "先看看加法。" } }] },
+      { choices: [{ delta: {}, finish_reason: "stop" }], usage },
+    ])
+      res.write("data: " + JSON.stringify(data) + "\n\n");
+    res.end("data: [DONE]\n\n");
+  } else {
+    const content = JSON.stringify({
+      items: [
+        {
+          title: "一加一等于几？",
+          options: ["三", "二"],
+          type: "单选",
+          answer: "B",
+          generated: ["answer"],
+        },
+      ],
+    });
+    res.end(JSON.stringify({ choices: [{ message: { content } }], usage }));
+  }
+});
+test.beforeAll(async () => {
+  await new Promise<void>((ok) => stub.listen(19373, "127.0.0.1", ok));
+});
+test.afterAll(() => {
+  stub.closeAllConnections();
+  stub.close();
+});
 import { test, expect } from "@playwright/test";
 test("admin setup, student registration, practice and exam", async ({
   page,
@@ -45,6 +81,11 @@ test("admin setup, student registration, practice and exam", async ({
     questions: [{ id: question.id, points: 5 }],
     published: true,
   });
+  const preview = await api("import/parse", {
+    original: "一加一等于几？",
+    subject,
+  });
+  expect(preview.items[0].duplicate).toBe(true);
   await page.goto("/");
   const click = async (text: string) =>
     page.getByText(text, { exact: true }).first().click({ timeout: 8000 });
@@ -67,6 +108,11 @@ test("admin setup, student registration, practice and exam", async ({
   await click("开始 / 继续练习");
   await click("二");
   await expect(page.getByText("回答正确")).toBeVisible();
+  await page.getByText(/AI 讲题 ·/).click();
+  await click("开始讲解");
+  await expect(page.getByText("先看看加法。")).toBeVisible();
+  await expect(page.getByText(/剩余 29 积分/)).toBeVisible();
+  await page.locator(".ant-drawer-close").click();
   await click("结束练习");
   await click("考试");
   await click("参加考试");

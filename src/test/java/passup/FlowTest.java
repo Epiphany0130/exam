@@ -1,100 +1,532 @@
 package passup;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.junit.jupiter.api.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static passup.D.*;
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:pass;MODE=MySQL","admin.password=demoPass123"})
-@org.springframework.test.context.TestExecutionListeners(org.springframework.test.context.support.DependencyInjectionTestExecutionListener.class)
+
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest(
+  properties = {
+    "spring.datasource.url=jdbc:h2:mem:pass;MODE=MySQL",
+    "admin.password=demoPass123",
+  }
+)
+@org.springframework.test.context.TestExecutionListeners(
+  org.springframework.test.context.support.DependencyInjectionTestExecutionListener.class
+)
 class FlowTest {
- @Autowired Api api;
- @Autowired Records db;
- D admin,student;
- D call(D user,String action,Object... pairs){return api.run(user.s("token"),action,new D(pairs));}
- @BeforeEach void setup(){
- admin=call(new D(),"login","username","admin","password","demoPass123");
- String major=call(admin,"group","name",id(),"type","major").s("id");
- String group=call(admin,"group","name",id(),"type","class","parent",major).s("id");
- String code=call(admin,"invite","count",1,"uses",1,"expires",System.currentTimeMillis()+60000).rows("items").getFirst().s("id");
- D form=new D("username",id(),"name","小林","password","demoPass123","group",group,"major",major,"code",code,"email","a@b.cn");
- student=api.run("","register",form);
- assertThrows(Exception.class,()->api.run("","register",form.add("username",id())));
- }
- @Test void P01(){
- assertEquals(30,call(student,"me").i("balance"));
- assertThrows(Exception.class,()->call(student,"invite"));
- var u=call(student,"me");
- assertThrows(Exception.class,()->call(student,"recover","username",u.s("username"),"email","a@b.cn","password","newPassword"));
- call(student,"recover","username",u.s("username"),"email","a@b.cn","password","newPassword","recovery",student.s("recovery"));
- assertThrows(Exception.class,()->call(student,"me"));
- }
- String subject(){return call(admin,"category","type","subject","name",id()).s("id");}
- D question(String sub,String type){return call(admin,"question","subject",sub,"title",id(),"type",type,"level","简单","options",java.util.List.of("甲","乙","丙"),"answer",type.equals("多选")?"AC":"A");}
- @Test void P02_P04_P05(){
- String sub=subject();var q=question(sub,"多选");
- for(int i=0;i<4;i++){
- var r=call(student,"practice","subject",sub,"mode","顺序","restart",true);
- assertFalse(r.rows("questions").getFirst().containsKey("answer"));
- for(int k=0;k<2;k++)call(student,"answer","id",r.s("id"),"index",0,"value",i==0?"A":"CA");
- assertEquals(i<3?1:0,call(student,"bank").list("wrong").size());
- }
- assertEquals(4,db.all("event").stream().filter(x->x.s("question").equals(q.s("id"))).count());
- }
- @Test void P06_P07_P08(){
- String sub=subject();question(sub,"单选");question(sub,"简答");
- var counts=new D("单选",1,"简答",1);
- var a=call(student,"mock","subject",sub,"minutes",20,"counts",counts);
- assertFalse(a.rows("questions").getFirst().containsKey("answer"));
- var id=a.s("id");
- call(student,"save","id",id,"values",java.util.List.of("A","内容"));
- assertEquals("待自评",call(student,"submit","id",id).s("state"));
- assertEquals(2,call(student,"score","id",id,"scores",java.util.List.of(0,1),"publish",true).i("total"));
- assertEquals(2,call(student,"submit","id",id).i("total"));
- }
- @Test void publishedExam(){
- String sub=subject();D q=question(sub,"简答");long now=System.currentTimeMillis();
- var paper=call(admin,"paper","title","期末","published",true,"subject",sub,"open",now-1,"close",now+60000,"limit",1,"minutes",20,"questions",java.util.List.of(q.add("points",3)));
- String key=call(student,"start","id",paper.s("id")).s("id");
- assertEquals(key,call(student,"start","id",paper.s("id")).s("id"));
- call(student,"submit","id",key,"values",java.util.List.of("test"));
- assertThrows(Exception.class,()->call(student,"score","id",key,"scores",java.util.List.of(3)));
- assertThrows(Exception.class,()->call(admin,"score","id",key,"scores",java.util.List.of(4)));
- assertEquals(2,call(admin,"score","id",key,"scores",java.util.List.of(2),"publish",true).i("total"));
- assertThrows(Exception.class,()->call(student,"start","id",paper.s("id")));
- }
- @Autowired Tutor tutor;
- @Test void P11(){
- String username=call(student,"me").s("username");String ref=id();
- for(int i=0;i<2;i++)call(admin,"credit","rows",java.util.List.of(new D("username",username,"ref",ref,"amount",250)));
- assertEquals(280,call(student,"me").i("balance"));
- var q=question(subject(),"单选");
- var request=new D("ref",id(),"id",q.s("id"),"text","讲一下");
- D r=tutor.reserve(student.s("token"),request);
- assertEquals(279,call(student,"me").i("balance"));
- tutor.finish(r,"",false,new D());tutor.finish(r,"",false,new D());
- assertEquals(280,call(student,"me").i("balance"));
- assertThrows(Exception.class,()->tutor.reserve(student.s("token"),request));
- assertEquals(2000,Tutor.limit(6000,50,1,2));
- assertThrows(Exception.class,()->Tutor.limit(10001,50,1,2));
- }
- @Autowired Imports imports;
- @Test void P03(){
- String sub=subject();D q=question(sub,"单选");
- D copy=q.pick("subject title type options answer level").add("ref",id(),"options",java.util.List.of("乙","甲","丙"));
- var body=new D("rows",java.util.List.of(copy));
- assertEquals("重复",imports.confirm(admin.s("token"),body).rows("items").getFirst().s("result"));
- copy.put("keep",true);
- imports.confirm(admin.s("token"),body);imports.confirm(admin.s("token"),body);
- assertEquals(2,db.all("question").stream().filter(x->x.s("subject").equals(sub)).count());
- }
- @Test void P09_P12(){
- String sub=subject();var q=question(sub,"单选");
- String id=call(student,"practice","mode","顺序","subject",sub).s("id");
- call(student,"answer","id",id,"index",0,"value","B");
- assertEquals(1,call(student,"stats").rows("events").size());
- var f=call(student,"feedback","question",q.s("id"),"text","答案错误");
- call(admin,"resolve","id",f.s("id"),"result","已修正");
- assertEquals("已修正",call(student,"news").rows("feedback").getFirst().s("result"));
- assertThrows(Exception.class,()->call(student,"dashboard"));
- }
+
+  @Autowired
+  Api api;
+
+  @Autowired
+  Records db;
+
+  D admin, student;
+
+  D call(D user, String action, Object... pairs) {
+    return api.run(user.s("token"), action, new D(pairs));
+  }
+
+  @BeforeEach
+  void setup() {
+    admin = call(
+      new D(),
+      "login",
+      "username",
+      "admin",
+      "password",
+      "demoPass123"
+    );
+    String major = call(admin, "group", "name", id(), "type", "major").s("id");
+    String group = call(
+      admin,
+      "group",
+      "name",
+      id(),
+      "type",
+      "class",
+      "parent",
+      major
+    ).s("id");
+    String code = call(
+      admin,
+      "invite",
+      "count",
+      1,
+      "uses",
+      1,
+      "expires",
+      System.currentTimeMillis() + 60000
+    )
+      .rows("items")
+      .getFirst()
+      .s("id");
+    D form = new D(
+      "username",
+      id(),
+      "name",
+      "小林",
+      "password",
+      "demoPass123",
+      "group",
+      group,
+      "major",
+      major,
+      "code",
+      code,
+      "email",
+      "a@b.cn"
+    );
+    student = api.run("", "register", form);
+    assertThrows(Exception.class, () ->
+      api.run("", "register", form.add("username", id()))
+    );
+  }
+
+  @Test
+  void P01() {
+    assertEquals(30, call(student, "me").i("balance"));
+    assertThrows(Exception.class, () -> call(student, "invite"));
+    var u = call(student, "me");
+    assertThrows(Exception.class, () ->
+      call(
+        student,
+        "recover",
+        "username",
+        u.s("username"),
+        "email",
+        "a@b.cn",
+        "password",
+        "newPassword"
+      )
+    );
+    call(
+      student,
+      "recover",
+      "username",
+      u.s("username"),
+      "email",
+      "a@b.cn",
+      "password",
+      "newPassword",
+      "recovery",
+      student.s("recovery")
+    );
+    assertThrows(Exception.class, () -> call(student, "me"));
+  }
+
+  String subject() {
+    return call(admin, "category", "type", "subject", "name", id()).s("id");
+  }
+
+  D question(String sub, String type) {
+    return call(
+      admin,
+      "question",
+      "subject",
+      sub,
+      "title",
+      id(),
+      "type",
+      type,
+      "level",
+      "简单",
+      "options",
+      java.util.List.of("甲", "乙", "丙"),
+      "answer",
+      type.equals("多选") ? "AC" : "A"
+    );
+  }
+
+  @Test
+  void P02_P04_P05() {
+    String sub = subject();
+    var q = question(sub, "多选");
+    for (int i = 0; i < 4; i++) {
+      var r = call(
+        student,
+        "practice",
+        "subject",
+        sub,
+        "mode",
+        "顺序",
+        "restart",
+        true
+      );
+      assertFalse(r.rows("questions").getFirst().containsKey("answer"));
+      for (int k = 0; k < 2; k++) call(
+        student,
+        "answer",
+        "id",
+        r.s("id"),
+        "index",
+        0,
+        "value",
+        i == 0 ? "A" : "CA"
+      );
+      assertEquals(i < 3 ? 1 : 0, call(student, "bank").list("wrong").size());
+    }
+    assertEquals(
+      4,
+      db
+        .all("event")
+        .stream()
+        .filter(x -> x.s("question").equals(q.s("id")))
+        .count()
+    );
+  }
+
+  @Test
+  void P06_P07_P08() {
+    String sub = subject();
+    question(sub, "单选");
+    question(sub, "简答");
+    var counts = new D("单选", 1, "简答", 1);
+    var a = call(
+      student,
+      "mock",
+      "subject",
+      sub,
+      "minutes",
+      20,
+      "counts",
+      counts
+    );
+    assertFalse(a.rows("questions").getFirst().containsKey("answer"));
+    var id = a.s("id");
+    call(student, "save", "id", id, "values", java.util.List.of("A", "内容"));
+    assertEquals("待自评", call(student, "submit", "id", id).s("state"));
+    assertEquals(
+      2,
+      call(
+        student,
+        "score",
+        "id",
+        id,
+        "scores",
+        java.util.List.of(0, 1),
+        "publish",
+        true
+      ).i("total")
+    );
+    assertEquals(2, call(student, "submit", "id", id).i("total"));
+  }
+
+  @Test
+  void publishedExam() {
+    String sub = subject();
+    D q = question(sub, "简答");
+    long now = System.currentTimeMillis();
+    var paper = call(
+      admin,
+      "paper",
+      "title",
+      "期末",
+      "published",
+      true,
+      "subject",
+      sub,
+      "open",
+      now - 1,
+      "close",
+      now + 60000,
+      "limit",
+      1,
+      "minutes",
+      20,
+      "questions",
+      java.util.List.of(q.add("points", 3))
+    );
+    String key = call(student, "start", "id", paper.s("id")).s("id");
+    assertEquals(key, call(student, "start", "id", paper.s("id")).s("id"));
+    call(student, "submit", "id", key, "values", java.util.List.of("test"));
+    assertThrows(Exception.class, () ->
+      call(student, "score", "id", key, "scores", java.util.List.of(3))
+    );
+    assertThrows(Exception.class, () ->
+      call(admin, "score", "id", key, "scores", java.util.List.of(4))
+    );
+    assertEquals(
+      2,
+      call(
+        admin,
+        "score",
+        "id",
+        key,
+        "scores",
+        java.util.List.of(2),
+        "publish",
+        true
+      ).i("total")
+    );
+    assertThrows(Exception.class, () ->
+      call(student, "start", "id", paper.s("id"))
+    );
+  }
+
+  @Autowired
+  Tutor tutor;
+
+  @Test
+  void P11() {
+    String username = call(student, "me").s("username");
+    String ref = id();
+    for (int i = 0; i < 2; i++) call(
+      admin,
+      "credit",
+      "rows",
+      java.util.List.of(new D("username", username, "ref", ref, "amount", 250))
+    );
+    assertEquals(280, call(student, "me").i("balance"));
+    var q = question(subject(), "单选");
+    var request = new D("ref", id(), "id", q.s("id"), "text", "讲一下");
+    D r = tutor.reserve(student.s("token"), request);
+    assertEquals(279, call(student, "me").i("balance"));
+    tutor.finish(r, "", false, new D());
+    tutor.finish(r, "", false, new D());
+    assertEquals(280, call(student, "me").i("balance"));
+    assertThrows(Exception.class, () ->
+      tutor.reserve(student.s("token"), request)
+    );
+    assertEquals(2000, Tutor.limit(6000, 50, 1, 2));
+    assertThrows(Exception.class, () -> Tutor.limit(10001, 50, 1, 2));
+  }
+
+  @Autowired
+  Imports imports;
+
+  @Test
+  void P03() {
+    String sub = subject();
+    D q = question(sub, "单选");
+    D copy = q
+      .pick("subject title type options answer level")
+      .add("ref", id(), "options", java.util.List.of("乙", "甲", "丙"));
+    var body = new D("rows", java.util.List.of(copy));
+    assertEquals(
+      "重复",
+      imports
+        .confirm(admin.s("token"), body)
+        .rows("items")
+        .getFirst()
+        .s("result")
+    );
+    copy.put("keep", true);
+    imports.confirm(admin.s("token"), body);
+    imports.confirm(admin.s("token"), body);
+    assertEquals(
+      2,
+      db
+        .all("question")
+        .stream()
+        .filter(x -> x.s("subject").equals(sub))
+        .count()
+    );
+  }
+
+  @Test
+  void P09_P12() {
+    String sub = subject();
+    var q = question(sub, "单选");
+    String id = call(student, "practice", "mode", "顺序", "subject", sub).s(
+      "id"
+    );
+    call(student, "answer", "id", id, "index", 0, "value", "B");
+    assertEquals(1, call(student, "stats").rows("events").size());
+    var f = call(
+      student,
+      "feedback",
+      "question",
+      q.s("id"),
+      "text",
+      "答案错误"
+    );
+    call(admin, "resolve", "id", f.s("id"), "result", "已修正");
+    assertEquals(
+      "已修正",
+      call(student, "news").rows("feedback").getFirst().s("result")
+    );
+    assertThrows(Exception.class, () -> call(student, "dashboard"));
+  }
+
+  @Test
+  void P03_readFiles() throws Exception {
+    var out = new java.io.ByteArrayOutputStream();
+    try (var doc = new org.apache.poi.xwpf.usermodel.XWPFDocument()) {
+      doc.createParagraph().createRun().setText("test question");
+      doc.write(out);
+    }
+    assertTrue(read("docx", out).s("original").contains("test question"));
+    out.reset();
+    try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+      book.createSheet().createRow(0).createCell(0).setCellValue("exercise");
+      book.write(out);
+    }
+    assertTrue(read("xlsx", out).s("original").contains("exercise"));
+    out.reset();
+    try (var doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
+      doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+      doc.save(out);
+    }
+    assertTrue(
+      read("pdf", out).list("pictures").getFirst().startsWith("data:image/jpeg")
+    );
+  }
+
+  D read(String suffix, java.io.ByteArrayOutputStream out) throws Exception {
+    return imports
+      .read(
+        new org.springframework.mock.web.MockMultipartFile(
+          "file",
+          "sample." + suffix,
+          "application/octet-stream",
+          out.toByteArray()
+        )
+      )
+      .getFirst();
+  }
+
+  @Test
+  void P07_expire() {
+    String sub = subject();
+    question(sub, "单选");
+    D a = call(
+      student,
+      "mock",
+      "minutes",
+      1,
+      "subject",
+      sub,
+      "counts",
+      new D("单选", 1)
+    );
+    call(student, "save", "id", a.s("id"), "values", java.util.List.of("A"));
+    db.save(
+      "attempt",
+      db.get("attempt", a.s("id")).add("end", System.currentTimeMillis() - 1000)
+    );
+    var late = call(
+      student,
+      "save",
+      "id",
+      a.s("id"),
+      "values",
+      java.util.List.of("B")
+    );
+    assertEquals(1, late.i("total"));
+  }
+
+  @Test
+  void P11_concurrent() throws Exception {
+    String username = call(student, "me").s("username");
+    call(
+      admin,
+      "credit",
+      "rows",
+      java.util.List.of(new D("username", username, "ref", id(), "amount", -29))
+    );
+    String q = question(subject(), "单选").s("id");
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      java.util.concurrent.Callable<Boolean> ask = () -> {
+        try {
+          tutor.reserve(
+            student.s("token"),
+            new D("id", q, "ref", id(), "text", "讲题")
+          );
+          return true;
+        } catch (org.springframework.web.server.ResponseStatusException ex) {
+          return false;
+        }
+      };
+      var results = executor.invokeAll(java.util.List.of(ask, ask));
+      assertNotEquals(results.getFirst().get(), results.getLast().get());
+      assertEquals(0, call(student, "me").i("balance"));
+    }
+  }
+
+  @Test
+  void noTutorInExam() {
+    String sub = subject();
+    question(sub, "单选");
+    D outside = question(subject(), "判断");
+    call(
+      student,
+      "mock",
+      "minutes",
+      5,
+      "subject",
+      sub,
+      "counts",
+      new D("单选", 1)
+    );
+    assertThrows(
+      org.springframework.web.server.ResponseStatusException.class,
+      () ->
+        tutor.reserve(
+          student.s("token"),
+          new D("ref", id(), "id", outside.s("id"), "text", "讲一下")
+        )
+    );
+  }
+
+  @Test
+  void singleUseInvitation() throws Exception {
+    var profile = call(student, "me");
+    String code = call(
+      admin,
+      "invite",
+      "count",
+      1,
+      "uses",
+      1,
+      "expires",
+      System.currentTimeMillis() + 60000
+    )
+      .rows("items")
+      .getFirst()
+      .s("id");
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      java.util.concurrent.Callable<Boolean> register = () -> {
+        try {
+          call(
+            new D(),
+            "register",
+            "username",
+            id(),
+            "password",
+            "Passup123",
+            "name",
+            "同学",
+            "group",
+            profile.s("group"),
+            "major",
+            profile.s("major"),
+            "code",
+            code
+          );
+          return true;
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+          return false;
+        }
+      };
+      var results = executor.invokeAll(java.util.List.of(register, register));
+      assertNotEquals(results.getFirst().get(), results.getLast().get());
+      assertEquals(0, db.get("invite", code).i("uses"));
+    }
+  }
+
+  @Test
+  void wrongAnswerNotVisibleToOthers() {
+    String sub = subject();
+    question(sub, "填空");
+    D r = call(student, "practice", "mode", "随机", "subject", sub);
+    var a = call(student, "answer", "id", r.s("id"), "value", "B", "index", 0);
+    assertFalse(a.rows("questions").getFirst().containsKey("right"));
+    assertThrows(Exception.class, () -> call(admin, "resume", "id", r.s("id")));
+    call(student, "answer", "id", r.s("id"), "index", 0, "right", false);
+    assertEquals(1, call(student, "bank").list("wrong").size());
+  }
 }

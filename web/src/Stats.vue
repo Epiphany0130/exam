@@ -2,7 +2,17 @@
 import { ref, computed, onMounted, watch, onUnmounted, nextTick } from "vue";
 import { api, use, type Row } from "./store";
 import { rank, streak } from "./rules";
-import * as charts from "echarts";
+import * as charts from "echarts/core";
+import { BarChart, LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
+charts.use([
+  BarChart,
+  LineChart,
+  GridComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
 const s = use(),
   admin = s.me.admin,
   report = ref<Row>({ events: [], usage: [], users: [] }),
