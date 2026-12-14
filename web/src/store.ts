@@ -1,3 +1,4 @@
+import { h } from "vue";
 import { defineStore } from "pinia";
 import { message, Modal } from "ant-design-vue";
 export type Row = Record<string, any>;
@@ -34,7 +35,12 @@ export function recovery(r: Row) {
   if (r.recovery)
     Modal.info({
       title: "请保存恢复码，仅显示一次",
-      content: r.recovery,
+      width: 480,
+      content: h("div", { class: "recovery-info" }, [
+        h("div", "忘记密码时，可用恢复码重置密码。"),
+        h("code", r.recovery),
+        h("div", "如果忘记或遗失恢复码，请联系管理员重置密码。"),
+      ]),
       okText: "已保存",
     });
 }

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import QuickCredit from "./QuickCredit.vue";
 import { Plus, Search, FileInput } from "lucide-vue-next";
 import { computed, ref, onMounted } from "vue";
 import { use, api, when, opts, type Row } from "./store";
+const batchCredit = ref(false);
 const s = use(),
   tab = ref("用户"),
   users = ref<Row[]>([]),
@@ -286,38 +288,48 @@ async function credit() {
         {{ c.uses }} / {{ c.total }} · {{ when(c.expires) }} 到期
       </div>
     </div>
-    <div v-if="tab === '积分充值'" class="card stack">
-      <h3>单笔 / 批量充值</h3>
-      <p>
-        每行填写学号、积分增减数、唯一凭据、原因，用逗号分隔。当前每元
-        {{ s.me.config.rate }} 积分。
-      </p>
-      <input
-        type="file"
-        accept=".csv,.txt"
-        @change="
-          async (e) => {
-            cash = await (e.target as HTMLInputElement).files![0].text();
-            preview = [];
-          }
-        "
-      />
-      <a-textarea
-        v-model:value="cash"
-        :rows="5"
-        placeholder="2026001,250,20261214-001,充值5元"
-        @change="preview = []"
-      /><a-button @click="parse">预览</a-button>
-      <div v-for="x in preview">
-        {{ x.studentId }} · {{ x.amount }} · {{ x.ref }} · {{ x.reason }}
-        {{ x.result }}
+    <div v-if="tab === '积分充值'" class="stack">
+      <div class="switches">
+        <button :class="{ on: !batchCredit }" @click="batchCredit = false">
+          快捷充值</button
+        ><button :class="{ on: batchCredit }" @click="batchCredit = true">
+          批量导入
+        </button>
       </div>
-      <a-button
-        type="primary"
-        v-if="preview.length && !preview[0].result"
-        @click="credit"
-        >确认入账</a-button
-      >
+      <QuickCredit v-show="!batchCredit" :users="users" @refresh="refresh" />
+      <div v-if="batchCredit" class="card stack">
+        <h3>批量导入充值</h3>
+        <p>
+          每行填写学号、积分增减数、唯一凭据、原因，用逗号分隔。当前每元
+          {{ s.me.config.rate }} 积分。
+        </p>
+        <input
+          type="file"
+          accept=".csv,.txt"
+          @change="
+            async (e) => {
+              cash = await (e.target as HTMLInputElement).files![0].text();
+              preview = [];
+            }
+          "
+        />
+        <a-textarea
+          v-model:value="cash"
+          :rows="5"
+          placeholder="2026001,250,20261214-001,充值5元"
+          @change="preview = []"
+        /><a-button @click="parse">预览</a-button>
+        <div v-for="x in preview">
+          {{ x.studentId }} · {{ x.amount }} · {{ x.ref }} · {{ x.reason }}
+          {{ x.result }}
+        </div>
+        <a-button
+          type="primary"
+          v-if="preview.length && !preview[0].result"
+          @click="credit"
+          >确认入账</a-button
+        >
+      </div>
     </div>
   </div>
 </template>

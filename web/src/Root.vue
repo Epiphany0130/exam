@@ -212,6 +212,9 @@ async function auth() {
               v-model:value="f.recovery"
               placeholder="恢复码"
             />
+            <p v-if="mode === '找回密码'">
+              如果忘记或遗失恢复码，请联系管理员重置密码。
+            </p>
             <a-button type="primary" html-type="submit" :loading="busy">{{
               onboarding ? "完成设置" : mode
             }}</a-button>

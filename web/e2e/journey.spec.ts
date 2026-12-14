@@ -115,6 +115,12 @@ test("admin setup, student registration, practice and exam", async ({
   await fill("邀请码", code);
   await fill("预留邮箱", "lin@example.com");
   await page.locator("button[type=submit]").click();
+  await expect(
+    page.getByText("忘记密码时，可用恢复码重置密码。"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("如果忘记或遗失恢复码，请联系管理员重置密码。"),
+  ).toBeVisible();
   await click("已保存");
   await expect(page.getByText("练习设置")).toBeVisible();
   const width = () => page.evaluate(() => document.documentElement.scrollWidth);
@@ -202,6 +208,28 @@ test("admin setup, student registration, practice and exam", async ({
   expect(await width()).toBe(360);
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.locator("nav").getByText("用户").click();
+  await click("积分充值");
+  const credit = page.locator(".quick-credit");
+  await credit.locator(".ant-select").click();
+  await credit.getByRole("combobox").fill("2026001");
+  await page
+    .locator(".ant-select-item-option")
+    .filter({ hasText: "小林" })
+    .click();
+  await page.keyboard.press("Escape");
+  await credit.getByRole("button", { name: /5 元 250 积分/ }).click();
+  await expect(credit.getByText("279 分", { exact: true })).toBeVisible();
+  await capture("credit");
+  const balance = async () =>
+    (await api("users", {})).items.find((x) => x.studentId === "2026001")
+      .balance;
+  expect(await balance()).toBe(29);
+  await click("确认充值");
+  await click("确认入账");
+  await expect(credit.getByText("充值成功")).toBeVisible();
+  expect(await balance()).toBe(279);
+  await click("批量导入");
+  await expect(page.getByPlaceholder(/2026001,250/)).toBeVisible();
   await click("名单导入");
   await page.locator("input[type=file]").setInputFiles({
     name: "学生名单.csv",
@@ -237,6 +265,12 @@ test("admin setup, student registration, practice and exam", async ({
   ).toBeFocused();
   await fill("预留邮箱", "wang@example.com");
   await click("完成设置");
+  await expect(
+    page.getByText("忘记密码时，可用恢复码重置密码。"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("如果忘记或遗失恢复码，请联系管理员重置密码。"),
+  ).toBeVisible();
   await click("已保存");
   await expect(page.getByText("王同学，今天练什么？")).toBeVisible();
   expect(errors).toEqual([]);

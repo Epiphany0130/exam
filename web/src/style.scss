@@ -1312,3 +1312,18 @@ img {
     padding-inline: 4px;
   }
 }
+
+.recovery-info {
+  font-size: 14px;
+  line-height: 1.7;
+}
+.recovery-info code {
+  display: block;
+  padding: 11px 12px;
+  margin: 12px 0;
+  background: #13866012;
+  font-size: 14px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
