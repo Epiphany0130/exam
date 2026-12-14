@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { Star, Sparkles, Flag } from "lucide-vue-next";
 import { choice } from "./rules";
 import { api, use, headers, type Row } from "./store";
 import Rich from "./Rich.vue";
@@ -79,7 +80,10 @@ async function send() {
         v-if="!live && !s.me.admin"
         type="text"
         @click="s.act('favorite', { id: q.id })"
-        >{{ s.bank.favorite.includes(q.id) ? "★ 已收藏" : "☆ 收藏" }}</a-button
+        ><Star
+          :size="16"
+          :fill="s.bank.favorite.includes(q.id) ? '#ecb051' : 'none'"
+        />{{ s.bank.favorite.includes(q.id) ? "已收藏" : "收藏" }}</a-button
       >
     </div>
     <h3><Rich :text="q.title" /></h3>
@@ -99,8 +103,8 @@ async function send() {
         }"
         @click="select(i)"
       >
-        <b>{{ letter(i) }}</b
-        ><Rich :text="q.options[i]" /><small v-if="value.includes(letter(i))"
+        <b>{{ letter(i) }}</b><Rich :text="q.options[i]" /><small
+          v-if="value.includes(letter(i))"
           >已选</small
         ><small v-if="visible && q.answer.includes(letter(i))">✓</small>
       </button>
@@ -124,7 +128,7 @@ async function send() {
       @click="emit('answer')"
       >提交答案</a-button
     >
-    <div v-if="visible" class="card stack">
+    <div v-if="visible" class="card stack feedback-box">
       <b v-if="q.right !== undefined" :class="q.right ? 'ok' : 'bad'">{{
         q.right ? "回答正确" : "回答错误"
       }}</b>
@@ -137,8 +141,11 @@ async function send() {
         >
       </div>
       <div v-if="!s.me.admin" class="row">
-        <a-button @click="history">AI 讲题 · 1 积分 / 轮</a-button
-        ><a-button type="text" @click="report = true">题目纠错</a-button>
+        <a-button @click="history"
+          ><Sparkles :size="15" />AI 讲题 · 1 积分 / 轮</a-button
+        ><a-button type="text" @click="report = true"
+          ><Flag :size="14" />题目纠错</a-button
+        >
       </div>
     </div>
     <a-modal
@@ -157,8 +164,9 @@ async function send() {
     <a-drawer v-model:open="show" title="AI 讲题" width="min(480px,100vw)"
       ><div class="stack">
         <div v-for="c in chat" class="stack">
-          <b>{{ c.text }}</b
-          ><Rich :text="c.reply || '正在思考…'" />
+          <b class="chat-ask">{{ c.text }}</b><Rich
+            :text="c.reply || '正在思考…'"
+          />
         </div>
         <p>剩余 {{ s.me.balance }} 积分 · 每轮 1 积分</p>
         <p v-if="!s.me.balance">{{ s.me.config.contact }}</p>

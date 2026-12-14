@@ -4,12 +4,17 @@ const s = use(),
   p = defineProps<{ f: any; exam?: boolean }>();
 </script>
 <template>
-  <div class="row">
+  <div class="filters">
     <a-select
-      v-model:value="s.subject"
+      :value="s.subject || undefined"
       placeholder="选择科目"
       :options="opts(s.subjects)"
-      @change="f.chapter = f.tag = undefined"
+      @change="
+        (v) => {
+          s.subject = v;
+          f.chapter = f.tag = undefined;
+        }
+      "
     />
     <a-select
       allow-clear

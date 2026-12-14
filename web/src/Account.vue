@@ -1,12 +1,27 @@
 <script setup lang="ts">
+import {
+  Coins,
+  Megaphone,
+  SlidersHorizontal,
+  ShieldCheck,
+  MessagesSquare,
+  LogOut,
+} from "lucide-vue-next";
 import { ref, onMounted } from "vue";
 import { api, use, when, type Row } from "./store";
 const s = use(),
   m = s.me,
   notice = ref<Row>({}),
+  members = ref<Row>({}),
   rows = ref<Row[]>([]),
   profile = ref<Row>({ email: m.email }),
   cfg = ref({ ...m.config });
+onMounted(async () => {
+  if (m.admin)
+    members.value = Object.fromEntries(
+      (await api("users")).items.map((u) => [u.id, u.name || u.studentId]),
+    );
+});
 onMounted(
   async () =>
     (rows.value = (await api("ledger")).items.sort((a, b) => b.at - a.at)),
@@ -29,20 +44,21 @@ async function update() {
   <div class="stack">
     <div class="hero">
       <div>
-        <h1>{{ m.name }}</h1>
+        <h1>{{ m.admin ? "运营中心" : m.name }}</h1>
         <p>
           {{ m.studentId }} ·
           {{ m.admin ? "管理员" : s.name(m.major) + " / " + s.name(m.group) }}
         </p>
       </div>
-      <a-button @click="logout">退出登录</a-button>
+      <a-button @click="logout"><LogOut :size="15" />退出登录</a-button>
     </div>
     <div class="split">
       <div class="stack">
         <div v-if="m.admin" class="card stack">
-          <h2>公告管理</h2>
+          <h2><Megaphone />公告管理</h2>
           <a-input v-model:value="notice.title" placeholder="标题" /><a-textarea
             v-model:value="notice.text"
+            :rows="3"
             placeholder="内容"
           /><a-button
             type="primary"
@@ -64,7 +80,7 @@ async function update() {
           </div>
         </div>
         <div class="card stack">
-          <h2>积分中心</h2>
+          <h2><Coins />积分中心</h2>
           <div v-if="m.admin" class="stack">
             <div class="row">
               赠送<a-input-number
@@ -84,19 +100,26 @@ async function update() {
             </p></template
           >
           <h3>积分明细</h3>
-          <div class="scroll">
+          <div class="scroll ledger">
             <div class="row line between" v-for="r in rows">
               <div>
                 {{ r.reason }}
                 <p>{{ when(r.at) }} · 余额 {{ r.balance }}</p>
-                <small v-if="m.admin">{{ r.owner }} · {{ r.id }}</small>
+                <small v-if="m.admin"
+                  >{{ members[r.owner] || "已删除用户" }}
+                  <span v-if="r.id.startsWith('cash-')">
+                    · {{ r.id.slice(5) }}</span
+                  ></small
+                >
               </div>
-              <b>{{ r.amount > 0 ? "+" : "" }}{{ r.amount }}</b>
+              <b :class="r.amount > 0 ? 'ok' : ''"
+                >{{ r.amount > 0 ? "+" : "" }}{{ r.amount }}</b
+              >
             </div>
           </div>
         </div>
         <div class="card">
-          <h2>纠错记录</h2>
+          <h2><MessagesSquare />纠错记录</h2>
           <a-empty v-if="!s.news.feedback.length" description="暂无反馈" />
           <div v-for="x in s.news.feedback" class="line stack">
             <b>{{ x.title }}</b>{{ x.text }}
@@ -120,20 +143,23 @@ async function update() {
         </div>
       </div>
       <div class="card stack">
-        <h3>偏好设置</h3>
+        <h3><SlidersHorizontal />偏好设置</h3>
         <label
           class="row between"
-          v-for="[key, label] in [
-            ['dark', '深色模式'],
-            ['auto', '答对自动下一题'],
-            ['shuffle', '打乱选项'],
-          ]"
+          v-for="[key, label] in m.admin
+            ? [['dark', '深色模式']]
+            : [
+                ['dark', '深色模式'],
+                ['auto', '答对自动下一题'],
+                ['shuffle', '打乱选项'],
+              ]"
           >{{ label
           }}<a-switch
             :checked="!!s.me[key]"
             @change="(v) => s.act('profile', { [key]: v })"
         /></label>
-        <h3>账号安全</h3>
+        <hr />
+        <h3><ShieldCheck />账号安全</h3>
         <a-input
           v-model:value="profile.email"
           placeholder="预留邮箱"

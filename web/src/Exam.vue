@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, onUnmounted, watch } from "vue";
-import { use, api, when, types, opts, type Row } from "./store";
+import { use, api, when, types, type Row } from "./store";
 import { rank } from "./rules";
 import Question from "./Question.vue";
+import PaperBuilder from "./PaperBuilder.vue";
+import Stepper from "./Stepper.vue";
 import Filter from "./Filter.vue";
+import { ClipboardList, NotebookPen, History } from "lucide-vue-next";
 import { Modal } from "ant-design-vue";
 const s = use(),
   admin = s.me.admin;
@@ -15,6 +18,7 @@ const fresh = () => ({
   open: Date.now(),
   close: Date.now() + 86400000,
 });
+const builderVersion = ref(0);
 const form = ref<Row>(fresh()),
   a = ref<Row>(),
   i = ref(0),
@@ -22,16 +26,14 @@ const form = ref<Row>(fresh()),
   scores = ref<any[]>([]),
   remain = ref(0),
   status = ref(""),
-  add = ref(""),
+  section = ref("创建试卷"),
+  draft = ref<Row>(),
   filter = ref(""),
   saving = ref(false);
 const live = computed(() => a.value?.state === "考试中"),
   q = computed(() => a.value?.questions[i.value]);
 const canScore = computed(
   () => a.value?.state === (admin ? "待阅卷" : "待自评"),
-);
-const pool = computed(() =>
-  s.bank.questions.filter((x) => x.subject === s.subject),
 );
 const ranking = computed(() => {
   const top = new Map();
@@ -45,10 +47,6 @@ const ranking = computed(() => {
 const results = computed(() =>
   s.attempts.filter((x) => x.paper === filter.value && x.results),
 );
-const local = (t) =>
-  new Date(t - new Date(t).getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
 let clock: number,
   offset = 0,
   queue = Promise.resolve();
@@ -120,17 +118,14 @@ async function leave() {
   clearInterval(clock);
   await s.refresh();
 }
-async function paper(published) {
-  await s.act("paper", { ...form.value, subject: s.subject, published });
-  form.value = fresh();
-}
 async function score(publish) {
   await open("score", { id: a.value!.id, scores: scores.value, publish });
   await s.refresh();
 }
 function edit(p) {
-  s.subject = p.subject;
-  form.value = JSON.parse(JSON.stringify(p));
+  builderVersion.value++;
+  draft.value = p;
+  section.value = "创建试卷";
   window.scrollTo(0, 0);
 }
 onUnmounted(() => clearInterval(clock));
@@ -138,83 +133,56 @@ onUnmounted(() => clearInterval(clock));
 <template>
   <div v-if="!a" class="stack">
     <h1>{{ admin ? "试卷与阅卷" : "模拟考试" }}</h1>
-    <div class="card stack">
-      <h2>{{ admin ? "创建试卷" : "自主组卷" }}</h2>
+    <div class="page-tabs" v-if="admin">
+      <button
+        v-for="tab in ['创建试卷', '考试列表', '考生答卷']"
+        :class="{ on: section === tab }"
+        @click="
+          section = tab;
+          filter = '';
+        "
+      >
+        {{ tab }}
+      </button>
+    </div>
+    <template v-if="admin">
+      <PaperBuilder
+        v-show="section === '创建试卷'"
+        :key="builderVersion"
+        :draft="draft"
+        @done="
+          builderVersion++;
+          draft = undefined;
+          section = '考试列表';
+        "
+      />
+    </template>
+    <section v-else class="card stack">
+      <h2><NotebookPen />自主组卷</h2>
       <Filter :f="form" exam />
-      <div class="metrics">
-        <label v-for="type in types"
-          >{{ type }}<br /><a-input-number
-            v-model:value="form.counts[type]"
-            :min="0"
-            :precision="0"
-            placeholder="0" /></label
-        ><label
-          >时长 / 分<br /><a-input-number v-model:value="form.minutes" :min="1"
-        /></label>
+      <div class="mock-counts">
+        <div class="row between" v-for="type in types">
+          {{ type }}题<Stepper
+            :label="type + '数量'"
+            v-model="form.counts[type]"
+          />
+        </div>
+        <div class="row between">
+          时长 / 分钟<Stepper
+            label="考试时长"
+            v-model="form.minutes"
+            :min="1"
+          />
+        </div>
       </div>
       <a-button
-        v-if="!admin"
         type="primary"
         @click="open('mock', { ...form, subject: s.subject })"
         >开始模拟考试</a-button
       >
-      <template v-else
-        ><a-input v-model:value="form.title" placeholder="试卷名称" />
-        <div class="row">
-          <label v-for="key in ['open', 'close']"
-            >{{ key === "open" ? "开放" : "截止" }}
-            <input
-              type="datetime-local"
-              :value="local(form[key])"
-              @change="
-                form[key] = Date.parse(
-                  ($event.target as HTMLInputElement).value,
-                )
-              " /></label
-          ><label
-            >次数 <a-input-number v-model:value="form.limit" :min="1"
-          /></label>
-        </div>
-        <div class="row">
-          <a-button
-            @click="
-              async () =>
-                (form.questions = (
-                  await api('draw', { ...form, subject: s.subject })
-                ).items)
-            "
-            >随机抽题</a-button
-          ><a-select
-            show-search
-            option-filter-prop="label"
-            :options="opts(pool)"
-            v-model:value="add"
-          /><a-button
-            :disabled="!add"
-            @click="form.questions.push({ id: add, points: 1 })"
-            >手动添加</a-button
-          >
-        </div>
-        <div v-for="(item, k) in form.questions" class="row">
-          {{ Number(k) + 1
-          }}<a-select
-            v-model:value="item.id"
-            :options="opts(pool)"
-          /><a-input-number v-model:value="item.points" :min="1" />分<a-button
-            danger
-            @click="form.questions.splice(k, 1)"
-            >移除</a-button
-          >
-        </div>
-        <div class="row">
-          总分 {{ form.questions.reduce((n, x) => n + x.points, 0)
-          }}<a-button @click="paper(false)">保存草稿</a-button
-          ><a-button type="primary" @click="paper(true)">发布考试</a-button>
-        </div></template
-      >
-    </div>
-    <div class="card">
-      <h2>考试列表</h2>
+    </section>
+    <div class="card" v-if="!admin || section === '考试列表'">
+      <h2 v-if="!admin"><ClipboardList />考试列表</h2>
       <a-empty v-if="!s.papers.length" description="暂无考试" />
       <div v-for="p in s.papers" class="line row between">
         <div>
@@ -249,11 +217,15 @@ onUnmounted(() => clearInterval(clock));
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" v-if="!admin || section === '考生答卷' || filter">
       <div class="row between">
-        <h2>{{ admin ? "考生答卷" : "考试记录" }}</h2>
+        <h2><History />{{ admin ? "考生答卷" : "考试记录" }}</h2>
         <a-button @click="s.refresh()">刷新</a-button>
       </div>
+      <a-empty
+        v-if="!s.attempts.some((x) => !filter || x.paper === filter)"
+        description="暂无答卷"
+      />
       <div
         v-for="x in s.attempts.filter((x) => !filter || x.paper === filter)"
         class="line row between"

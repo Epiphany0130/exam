@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import { DatePicker } from "ant-design-vue";
+import {
+  Users,
+  Activity,
+  Library,
+  CheckCircle2,
+  TrendingUp,
+  ChartColumn,
+  BookOpen,
+  BookmarkX,
+  Trophy,
+  Cpu,
+} from "lucide-vue-next";
 import { ref, computed, onMounted, watch, onUnmounted, nextTick } from "vue";
 import { api, use, type Row } from "./store";
 import { rank, streak } from "./rules";
@@ -38,9 +51,20 @@ const active = computed(
       ...report.value.users.filter((x) => inside(x.last)).map((x) => x.id),
     ]).size,
 );
-const days = computed(() =>
-  [...new Set<string>(events.value.map((x) => date(x.at)))].sort(),
-);
+const days = computed(() => {
+  const dates = [
+    ...new Set<string>(events.value.map((x) => date(x.at))),
+  ].sort();
+  if (
+    dates.length > 1 ||
+    start.value ||
+    end.value ||
+    (dates.length && dates[0] < date(Date.now() - 6 * 86400000))
+  )
+    return dates;
+  const today = Date.now();
+  return Array.from({ length: 7 }, (_, i) => date(today - (6 - i) * 86400000));
+});
 const exams = computed(() =>
   s.attempts
     .filter((a) => a.state === "已发布" && inside(a.submitted))
@@ -80,15 +104,32 @@ function plot(el, labels, values, type) {
   const chart = charts.init(el);
   instances.push(chart);
   chart.setOption({
-    grid: { left: 42, right: 16, bottom: 30, top: 20 },
+    grid: { left: 34, right: 16, bottom: 30, top: 24 },
     tooltip: { trigger: "axis" },
-    xAxis: { type: "category", data: labels },
-    yAxis: { type: "value" },
+    xAxis: {
+      type: "category",
+      data: labels,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: "#82918b", formatter: (v) => v.slice(5, 10) },
+    },
+    yAxis: {
+      type: "value",
+      minInterval: 1,
+      max: type === "line" ? 100 : undefined,
+      axisLabel: {
+        color: "#82918b",
+        formatter: type === "line" ? "{value}%" : "{value}",
+      },
+      splitLine: { lineStyle: { type: "dashed", color: "#8da39936" } },
+    },
     series: [
       {
         type,
         data: values,
-        color: "#3aab83",
+        color: "#20ac82",
+        smooth: true,
+        areaStyle: type === "line" ? { opacity: 0.06 } : undefined,
         barMaxWidth: 35,
         itemStyle: { borderRadius: [8, 8, 0, 0] },
       },
@@ -132,7 +173,10 @@ onMounted(async () => {
   }
 });
 watch([scope, period], scores);
-watch([start, end], draw);
+watch([start, end], async () => {
+  await nextTick();
+  draw();
+});
 onUnmounted(() => {
   instances.forEach((x) => x.dispose());
   window.removeEventListener("resize", resize);
@@ -142,16 +186,23 @@ onUnmounted(() => {
   <div class="stack">
     <div class="row between">
       <h1>{{ admin ? "数据看板" : "学习统计" }}</h1>
-      <div class="row">
-        <input type="date" v-model="start" />至<input
-          type="date"
-          v-model="end"
+      <div class="row stat-dates">
+        <DatePicker
+          v-model:value="start"
+          format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD"
+          placeholder="开始日期"
+        />至<DatePicker
+          v-model:value="end"
+          format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD"
+          placeholder="结束日期"
         />
       </div>
     </div>
     <div class="metrics">
       <div
-        v-for="[name, n] in admin
+        v-for="([name, n], index) in admin
           ? [
               ['用户总数', report.users.length],
               ['活跃用户', active],
@@ -166,23 +217,35 @@ onUnmounted(() => {
             ]"
         class="card"
       >
-        <p>{{ name }}</p>
+        <p>
+          <component :is="[Users, Activity, Library, CheckCircle2][index]" />{{
+            name
+          }}
+        </p>
         <div class="metric">{{ n }}</div>
       </div>
     </div>
     <div class="grid">
       <div class="card">
-        <h3>每日刷题量</h3>
+        <h3><ChartColumn />每日刷题量</h3>
         <div ref="volume" style="height: 225px" />
       </div>
       <div class="card" v-if="!admin">
-        <h3>模拟考试得分率 %</h3>
-        <div ref="trend" style="height: 225px" />
+        <h3><TrendingUp />模拟考试得分率</h3>
+        <p class="no-data" v-show="!exams.length">完成考试后可查看成绩变化</p>
+        <div
+          ref="trend"
+          :style="{
+            height: exams.length ? '225px' : '1px',
+            visibility: exams.length ? 'visible' : 'hidden',
+          }"
+        />
       </div>
     </div>
     <div class="grid">
       <div class="card">
-        <h3>各科练习</h3>
+        <h3><BookOpen />各科练习</h3>
+        <p v-if="!sections.length" class="no-data">暂无科目</p>
         <div v-for="x in sections" class="line">
           <b>{{ x.name }}</b> · {{ x.count }} 次 · 正确率 {{ x.rate }}
           <p v-if="!admin">
@@ -191,13 +254,14 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="admin" class="card">
-        <h3>高频错题</h3>
+        <h3><BookmarkX />高频错题</h3>
+        <p v-if="!hot.length" class="no-data">暂无错题</p>
         <div class="line" v-for="q in hot">
           {{ q.errors }} 次 · {{ q.title }}
         </div>
       </div>
       <div v-else class="card stack">
-        <h3>实名排行榜</h3>
+        <h3><Trophy />实名排行榜</h3>
         <a-segmented
           v-model:value="period"
           :options="['今日', '本周', '总榜']"
@@ -225,21 +289,25 @@ onUnmounted(() => {
       </div>
     </div>
     <div class="card stack" v-if="admin">
-      <h3>
-        MiMo 用量 · {{ report.model }} ·
-        {{ report.configured ? "已配置" : "未配置密钥" }}
-      </h3>
-      <div v-for="type in ['导入', '讲题']">
-        <b>{{ type }}</b>
-        <p v-for="list in [usage.filter((x) => x.type === type)]">
-          调用 {{ list.length }} 次 · 失败
-          {{ list.filter((x) => !x.success).length }} 次 · 输入
-          {{ list.reduce((n, x) => n + x.input, 0) }} / 输出
-          {{ list.reduce((n, x) => n + x.output, 0) }} Token · ¥{{
-            list.reduce((n, x) => n + x.cost, 0).toFixed(5)
-          }}
-          {{ list.some((x) => x.estimated) ? "含估算" : "" }}
-        </p>
+      <div class="row between">
+        <h3><Cpu />MiMo 用量</h3>
+        <span class="pill" :class="{ warm: !report.configured }"
+          >{{ report.model }} ·
+          {{ report.configured ? "已配置" : "未配置" }}</span
+        >
+      </div>
+      <div class="usage-row" v-for="type in ['导入', '讲题']">
+        <template v-for="list in [usage.filter((x) => x.type === type)]"
+          ><b>{{ type }}</b
+          ><span>{{ list.length }} 次调用</span
+          ><span>{{ list.filter((x) => !x.success).length }} 次失败</span
+          ><span>输入 {{ list.reduce((n, x) => n + x.input, 0) }}</span
+          ><span>输出 {{ list.reduce((n, x) => n + x.output, 0) }}</span
+          ><b
+            >¥ {{ list.reduce((n, x) => n + x.cost, 0).toFixed(5) }}
+            {{ list.some((x) => x.estimated) ? "含估算" : "" }}</b
+          ></template
+        >
       </div>
     </div>
   </div>

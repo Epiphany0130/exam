@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus, Search } from "lucide-vue-next";
 import { ref, computed, onMounted } from "vue";
 import { message } from "ant-design-vue";
 
@@ -21,7 +22,7 @@ const pool = computed(() =>
   s.bank.questions.filter(
     (q) =>
       q.subject === s.subject &&
-      q.title.includes(search) &&
+      q.title.includes(search.value.trim()) &&
       ["chapter", "level", "type"].every(
         (k) => !f.value[k] || q[k] === f.value[k],
       ) &&
@@ -149,7 +150,15 @@ function attach(e) {
 <template>
   <div class="stack">
     <h1>题库管理</h1>
-    <a-segmented v-model:value="tab" :options="['题目', '分类', '智能导入']" />
+    <div class="page-tabs">
+      <button
+        v-for="item in ['题目', '分类', '智能导入']"
+        @click="tab = item"
+        :class="{ on: item === tab }"
+      >
+        {{ item }}
+      </button>
+    </div>
     <div v-if="tab === '分类'" class="card stack">
       <div class="row">
         <a-select
@@ -197,17 +206,25 @@ function attach(e) {
           v-model:value="search"
           class="grow"
           placeholder="搜索题干"
-        /><a-button
-          type="primary"
-          @click="s.subject ? edit() : (tab = '分类')"
-          >{{ s.subject ? "新增题目" : "先添加科目" }}</a-button
+          allow-clear
+          ><template #prefix><Search :size="16" /></template></a-input
+        ><a-button type="primary" @click="s.subject ? edit() : (tab = '分类')"
+          ><Plus :size="15" />{{
+            s.subject ? "新增题目" : "先添加科目"
+          }}</a-button
         >
       </div>
-      <p>共 {{ pool.length }} 题</p>
-      <div class="row line" v-for="q in pool">
+      <div class="row between">
+        <small>共 {{ pool.length }} 道题</small>
+      </div>
+      <a-empty v-if="!pool.length" description="当前范围暂无题目" />
+      <div class="row line question-data" v-for="q in pool">
         <span class="pill">{{ q.type }}</span>
         <div class="grow"><Rich :text="q.title" /></div>
-        <a-button @click="edit(q)">编辑</a-button
+        <span class="muted">{{ q.level }}</span><a-button
+          type="link"
+          @click="edit(q)"
+          >编辑</a-button
         ><a-popconfirm
           title="确定移出题库？"
           @confirm="s.act('question', { id: q.id, remove: true })"
@@ -219,7 +236,9 @@ function attach(e) {
       ><div class="card stack">
         <div class="row">
           <a-select
-            v-model:value="s.subject"
+            placeholder="选择科目"
+            :value="s.subject || undefined"
+            @change="(v) => (s.subject = v)"
             :disabled="!!pages.length"
             :options="opts(s.subjects)"
           /><input

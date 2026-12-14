@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { Plus, Search, FileInput } from "lucide-vue-next";
+import { computed, ref, onMounted } from "vue";
 import { use, api, when, opts, type Row } from "./store";
 const s = use(),
   tab = ref("用户"),
@@ -36,14 +37,20 @@ async function importRoster() {
   try {
     roster.value = (await api("importRoster", { rows: roster.value })).items;
     imported.value = true;
-    await refresh();
+    users.value = (await api("users")).items;
   } finally {
     uploading.value = false;
   }
 }
+const matches = computed(() =>
+  users.value.filter(
+    (x) => !x.admin && (x.name + x.studentId).includes(search.value),
+  ),
+);
 async function refresh() {
-  users.value = (await api("users")).items;
-  codes.value = (await api("invites")).items;
+  const [students, invites] = await Promise.all([api("users"), api("invites")]);
+  users.value = students.items;
+  codes.value = invites.items;
 }
 onMounted(refresh);
 function edit(u: Row) {
@@ -87,13 +94,18 @@ async function credit() {
 <template>
   <div class="stack">
     <h1>用户管理</h1>
-    <a-segmented
-      v-model:value="tab"
-      :options="['用户', '名单导入', '专业班级', '邀请码', '积分充值']"
-    />
+    <div class="page-tabs">
+      <button
+        v-for="item in ['用户', '名单导入', '专业班级', '邀请码', '积分充值']"
+        @click="tab = item"
+        :class="{ on: item === tab }"
+      >
+        {{ item }}
+      </button>
+    </div>
     <div v-if="tab === '名单导入'" class="card stack">
       <div class="row between">
-        <h2>导入学生名单</h2>
+        <h2><FileInput />导入学生名单</h2>
         <a href="/roster.csv" download="学生名单模板.csv">下载名单模板</a>
       </div>
       <p>
@@ -143,27 +155,39 @@ async function credit() {
       </template>
     </div>
     <div v-if="tab === '用户'" class="card">
-      <div class="row">
+      <div class="row between">
         <a-input
-          class="grow"
+          class="grow find"
+          allow-clear
           v-model:value="search"
           placeholder="搜索姓名或学号"
-        /><a-button type="primary" @click="edit({})">新增学生</a-button>
+          ><template #prefix><Search :size="16" /></template></a-input
+        ><a-button type="primary" @click="edit({})"
+          ><Plus :size="16" />新增学生</a-button
+        >
       </div>
-      <div
-        class="line row between"
-        v-for="u in users.filter(
-          (x) => !x.admin && (x.name + x.studentId).includes(search),
-        )"
-      >
-        <div>
-          {{ u.name || "待设置" }} · {{ u.studentId }}
-          <span class="pill" v-if="u.pending">待激活</span>
-          <p>
-            {{ s.name(u.major) }} / {{ s.name(u.group) }} · {{ u.balance }} 积分
-          </p>
-        </div>
+      <div class="member-table labels">
+        <span>学生 / 学号</span><span>专业与班级</span><span>积分</span
+        ><span>状态</span><span>操作</span>
+      </div>
+      <a-empty v-if="!matches.length" description="暂无匹配学生" />
+      <div class="member-table line" v-for="u in matches">
         <div class="row">
+          <span class="avatar">{{ u.name?.[0] || "待" }}</span>
+          <div>
+            <b>{{ u.name || "待设置" }}</b>
+            <p>{{ u.studentId }}</p>
+          </div>
+        </div>
+        <div>
+          {{ s.name(u.major) }}
+          <p>{{ s.name(u.group) }}</p>
+        </div>
+        <div>{{ u.balance }} <small>分</small></div>
+        <span class="pill" :class="{ warm: u.disabled || u.pending }">{{
+          u.disabled ? "已禁用" : u.pending ? "待激活" : "正常"
+        }}</span>
+        <div class="row commands">
           <a-button @click="edit(u)">修改</a-button
           ><a-button @click="toggle(u, { disabled: !u.disabled })">{{
             u.disabled ? "恢复" : "禁用"

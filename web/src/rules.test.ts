@@ -13,3 +13,25 @@ it("P09 streak across midnight", () =>
       Date.parse("2026-12-13T17:00Z"),
     ),
   ).toBe(2));
+import { paperSummary, eligible } from "./paper";
+it("P06 filters the pool by chapter, difficulty and knowledge point", () => {
+  const rows = [
+    { type: "单选", chapter: "a", tags: ["k"], level: "简单" },
+    { type: "判断", chapter: "a", level: "简单" },
+  ];
+  expect(eligible(rows, { chapter: "a", tag: "k", level: "简单" })).toEqual(
+    rows.slice(0, 1),
+  );
+  expect(eligible(rows, {})).toHaveLength(2);
+});
+it("P06 shows planned points until a selection replaces the plan", () => {
+  const plan = [
+    { type: "多选", count: 3, points: 2 },
+    { type: "填空", count: 2, points: 4 },
+  ];
+  expect(paperSummary(plan, [])).toEqual({ count: 5, points: 14 });
+  expect(paperSummary(plan, [{ points: 5 }, { points: 4 }])).toEqual({
+    count: 2,
+    points: 9,
+  });
+});

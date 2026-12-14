@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, defineAsyncComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import Brand from "./Brand.vue";
+import Desk from "./Desk.vue";
+import zhCN from "ant-design-vue/es/locale/zh_CN";
 import { theme, message } from "ant-design-vue";
 import {
   BookOpen,
   ClipboardList,
   ChartNoAxesColumn,
   UserRound,
-  ArrowUpRight,
-  Leaf,
+  ChevronDown,
+  Moon,
+  Sun,
   Boxes,
   Users,
   Settings,
-  MessagesSquare,
+  GraduationCap,
 } from "lucide-vue-next";
 import { api, use, opts, recovery, type Row } from "./store";
 const s = use(),
@@ -113,29 +117,46 @@ async function auth() {
 </script>
 <template>
   <a-config-provider
+    :locale="zhCN"
     :auto-insert-space-in-button="false"
     :theme="{
       algorithm: s.me.dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
       token: {
-        colorPrimary: '#14785c',
-        borderRadius: 12,
-        controlHeight: 42,
-        fontSize: 15,
+        colorPrimary: '#078362',
+        colorLink: '#087e60',
+        colorText: s.me.dark ? '#e7f5ef' : '#1b2926',
+        colorTextPlaceholder: s.me.dark ? '#849890' : '#949e9c',
+        colorBorder: s.me.dark ? '#364d46' : '#dfe6e3',
+        borderRadius: 9,
+        controlHeight: 39,
+        fontSize: 14,
       },
     }"
   >
-    <div class="shell" :class="{ dark: s.me.dark }">
+    <div
+      class="shell"
+      :class="{
+        dark: s.me.dark,
+        admin: s.me.admin,
+        student: s.me.id && !s.me.admin,
+      }"
+    >
       <div v-if="loading" class="center"><a-spin /></div>
       <div v-else-if="!s.me.id" class="center">
         <div class="login">
           <aside>
-            <div class="logo"><Leaf /> PassUp</div>
-            <h1>今天，<br />再懂一点。</h1>
-            <p>从一道题开始，稳稳准备期末。</p>
-            <div class="art"><i /><i /><i /><ArrowUpRight :size="84" /></div>
+            <Brand /><Desk />
+            <div>
+              <h1>今天，再懂一点。</h1>
+              <p>分科练习 · 错题回顾 · 模拟考试</p>
+            </div>
           </aside>
           <form @submit.prevent="auth" class="stack">
-            <h2>{{ mode === "登录" ? "欢迎回来" : mode }}</h2>
+            <Brand />
+            <div class="auth-heading">
+              <h2>{{ mode === "登录" ? "欢迎回来" : mode }}</h2>
+              <p v-if="mode === '登录'">登录 PassUp，继续你的学习进度</p>
+            </div>
             <p v-if="onboarding">请设置新密码并填写全部注册资料。</p>
             <a-input
               required
@@ -211,24 +232,66 @@ async function auth() {
         </div>
       </div>
       <template v-else>
-        <header>
-          <div class="wrap row between">
-            <div class="logo"><Leaf /> PassUp</div>
+        <header class="appbar">
+          <div class="wrap">
+            <Brand />
+            <span v-if="s.me.admin" class="workspace-label">管理工作台</span>
             <nav>
               <button
                 v-for="[key, label, icon] in nav"
+                :key="key"
                 :class="{ active: page === key }"
+                :aria-current="page === key ? 'page' : undefined"
                 @click="router.push('/' + key)"
               >
-                <component :is="icon" :size="19" />{{ label }}
+                <component :is="icon" :size="19" :stroke-width="1.8" /><span
+                  >{{ label
+                  }}<span v-if="s.me.admin" class="long-name">{{
+                    (
+                      {
+                        stats: "概览",
+                        bank: "管理",
+                        exam: "管理",
+                        manage: "管理",
+                        account: "中心",
+                      } as any
+                    )[key]
+                  }}</span></span
+                >
               </button>
             </nav>
-            <button class="avatar" @click="router.push('/account')">
-              {{ s.me.name.slice(0, 4) }}
-            </button>
+            <div class="identity">
+              <button
+                class="theme-btn"
+                :aria-label="s.me.dark ? '切换浅色' : '切换深色'"
+                @click="s.act('profile', { dark: !s.me.dark })"
+              >
+                <component :is="s.me.dark ? Sun : Moon" :size="17" /><span>{{
+                  s.me.dark ? "浅色模式" : "深色模式"
+                }}</span>
+              </button>
+              <button class="profile" @click="router.push('/account')">
+                <span class="avatar"
+                  ><GraduationCap v-if="s.me.admin" :size="19" /><template
+                    v-else
+                    >{{ s.me.name.slice(0, 1) }}</template
+                  ></span
+                >
+                <span
+                  >{{ s.me.name.slice(0, 6)
+                  }}<small v-if="s.me.admin">{{ s.me.studentId }}</small></span
+                ><ChevronDown :size="14" />
+              </button>
+            </div>
           </div>
         </header>
-        <main class="wrap"><component :is="pages[page]" :key="page" /></main>
-      </template></div
-  ></a-config-provider>
+        <main class="wrap">
+          <Suspense :timeout="0"
+            ><component :is="pages[page]" :key="page" /><template #fallback
+              ><div class="page-loader"><a-spin /></div></template
+          ></Suspense>
+        </main>
+      </template>
+    </div>
+  </a-config-provider>
 </template>

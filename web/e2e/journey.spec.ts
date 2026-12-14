@@ -91,6 +91,19 @@ test("admin setup, student registration, practice and exam", async ({
     page.getByText(text, { exact: true }).first().click({ timeout: 8000 });
   const fill = async (text: string, v: string) =>
     page.getByPlaceholder(text).first().fill(v);
+  await page.setViewportSize({ width: 1360, height: 850 });
+  await page.getByText("欢迎回来").waitFor();
+  const capture = async (name: string) => {
+    if (process.env.PASSUP_VISUAL) {
+      await page.screenshot({
+        path: "test-results/" + name + ".png",
+        fullPage: true,
+        animations: "disabled",
+      });
+    }
+  };
+  await capture("login");
+  await page.setViewportSize({ width: 360, height: 800 });
   await click("注册");
   await fill("学号", "2026001");
   await fill("设置新密码", "Passup123");
@@ -103,10 +116,19 @@ test("admin setup, student registration, practice and exam", async ({
   await fill("预留邮箱", "lin@example.com");
   await page.locator("button[type=submit]").click();
   await click("已保存");
-  await expect(page.getByText("分科练习")).toBeVisible();
+  await expect(page.getByText("练习设置")).toBeVisible();
   const width = () => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await width()).toBe(360);
-  await click("开始 / 继续练习");
+  await capture("study");
+  await page.getByRole("button", { name: "切换深色" }).click();
+  await expect(page.locator(".shell")).toHaveClass(/dark/);
+  await capture("dark");
+  await page.getByRole("button", { name: "切换浅色" }).click();
+  await expect(page.locator(".shell")).not.toHaveClass(/dark/);
+  await click("练习设置");
+  await click("完成");
+  await click("开始练习");
+  await capture("practice");
   await click("二");
   await expect(page.getByText("回答正确")).toBeVisible();
   await page.getByText(/AI 讲题 ·/).click();
@@ -117,6 +139,7 @@ test("admin setup, student registration, practice and exam", async ({
   await click("结束练习");
   await click("考试");
   await click("参加考试");
+  await capture("answer");
   await click("二");
   await expect(page.getByText("参考答案")).toHaveCount(0);
   await page.locator("main").getByText("交卷", { exact: true }).click();
@@ -130,11 +153,13 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(page.getByText(/已发布 5 \/ 5/)).toBeVisible();
   await click("统计");
   await expect(page.getByText("学习统计")).toBeVisible();
+  await capture("mobile-stats");
   expect(await width()).toBe(360);
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.evaluate((t) => (localStorage.passup = t), token);
   await page.reload();
   await expect(page.getByText("数据看板")).toBeVisible();
+  await capture("stats");
   for (const [tab, heading] of [
     ["题库", "题库管理"],
     ["用户", "用户管理"],
@@ -142,9 +167,40 @@ test("admin setup, student registration, practice and exam", async ({
     ["考试", "试卷与阅卷"],
   ]) {
     await page.locator("nav").getByText(tab).click();
-    await expect(page.getByText(heading)).toBeVisible();
+    await expect(
+      page.locator("main").getByText(heading, { exact: true }),
+    ).toBeVisible();
+    if (tab === "题库") {
+      const field = page.getByPlaceholder("搜索题干");
+      await expect(page.getByText("一加一等于几？")).toBeVisible();
+      await field.fill("不存在的关键字");
+      await expect(page.getByText("当前范围暂无题目")).toBeVisible();
+      await field.clear();
+      await expect(page.getByText("一加一等于几？")).toBeVisible();
+    }
+    await capture(tab);
   }
   expect(errors).toEqual([]);
+  for (const w of [375, 810, 1024, 1280]) {
+    await page.setViewportSize({ width: w, height: 850 });
+    expect(await width()).toBe(w);
+  }
+  await page.getByPlaceholder("如：高等数学期末模拟卷").fill("数学单元测试");
+  await page.getByRole("button", { name: "增加单选数量" }).click();
+  await page.getByRole("button", { name: "增加单选分值" }).click();
+  await expect(page.locator(".paper-totals strong").last()).toHaveText("2");
+  await click("抽取题目");
+  await expect(page.locator(".question-line")).toHaveCount(1);
+  await click("保存草稿");
+  await click("继续编辑");
+  await expect(page.locator(".paper-totals strong").last()).toHaveText("2");
+  await capture("draft");
+  await click("手动选题");
+  await click("已选");
+  await click("添加");
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await width()).toBe(360);
+  await page.setViewportSize({ width: 1360, height: 900 });
   await page.locator("nav").getByText("用户").click();
   await click("名单导入");
   await page.locator("input[type=file]").setInputFiles({
@@ -156,7 +212,9 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(page.getByText("已存在")).toBeVisible();
   await click("确认导入");
   await expect(page.getByText("已导入", { exact: true })).toBeVisible();
-  await page.evaluate(() => localStorage.clear());
+  await page.locator("nav").getByText("运营").click();
+  await click("退出登录");
+  await expect(page.getByText("欢迎回来")).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
   await page.reload();
   await fill("学号", "00123");
