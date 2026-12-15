@@ -611,6 +611,35 @@ class FlowTest {
   }
 
   @Test
+  void continueLastFilteredPracticePerSubject() {
+    String sub = subject();
+    for (int i = 0; i < 3; i++) {
+      var item = question(sub, "单选");
+      call(student, "favorite", "id", item.req("id"));
+    }
+    var all = call(student, "practice", "subject", sub, "mode", "顺序");
+    var args = new D("subject", sub, "mode", "随机", "type", "单选",
+      "level", "简单", "list", "favorite");
+    var round = api.run(student.req("token"), "practice", args);
+    call(student, "position", "id", round.req("id"), "index", 1);
+    var bank = call(student, "bank");
+    assertEquals(sub, bank.req("lastSubject"));
+    assertEquals(args, parse(encode(bank.get("practiceSettings"))).get(sub));
+    var resumed = api.run(student.req("token"), "practice", args.add("chapter", ""));
+    assertEquals(round.req("id"), resumed.req("id"));
+    assertEquals(1, resumed.i("index"));
+    assertEquals(round.rows("questions"), resumed.rows("questions"));
+    call(student, "favorite", "id", round.rows("questions").getFirst().req("id"));
+    var shorter = api.run(student.req("token"), "practice", args);
+    assertEquals(2, shorter.rows("questions").size());
+    assertEquals(round.rows("questions").get(1), shorter.rows("questions").get(shorter.i("index")));
+    assertEquals(all.req("id"), call(student, "practice", "subject", sub,
+      "mode", "顺序", "list", "").req("id"));
+    assertNotEquals(round.req("id"), api.run(student.req("token"), "practice",
+      args.add("restart", true)).req("id"));
+  }
+
+  @Test
   void wrongAnswerNotVisibleToOthers() {
     String sub = subject();
     question(sub, "填空");

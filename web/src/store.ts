@@ -74,7 +74,7 @@ export const use = defineStore("passup", {
       this.me = await api("me");
       this.bank = await api("bank");
       if (!this.subjects.some((c) => c.id === this.subject))
-        this.subject = this.subjects[0]?.id || "";
+        this.subject = this.bank.lastSubject || this.subjects[0]?.id || "";
       this.stats = await api("stats");
       this.news = await api("news");
       this.attempts = (await api("attempts")).items.sort(

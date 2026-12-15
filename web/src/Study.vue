@@ -2,7 +2,7 @@
 import Countdown from "./Countdown.vue";
 import Arena from "./Arena.vue";
 import AnswerSheet from "./AnswerSheet.vue";
-import { ref, computed, onUnmounted } from "vue";
+import { ref, computed, nextTick, onUnmounted } from "vue";
 import { use, api, opts, types, levels, type Row } from "./store";
 import Question from "./Question.vue";
 import { useRouter } from "vue-router";
@@ -22,7 +22,7 @@ import {
   ArrowLeft,
 } from "lucide-vue-next";
 const s = use(),
-  f = ref<Row>({ mode: "顺序" }),
+  f = ref<Row>(savedFilters(s.subject)),
   r = ref<any>(),
   val = ref(""),
   busy = ref(false);
@@ -52,9 +52,25 @@ const week = computed(() => {
     done: done.has(start + i),
   }));
 });
+function savedFilters(id: string): Row {
+  const saved = s.bank.practiceSettings?.[id];
+  if (!saved) return { mode: "顺序" };
+  const filters = { ...saved };
+  delete filters.subject;
+  if (filters.list && !s.bank.questions.some(
+    item => item.subject === id && s.bank[filters.list]?.includes(item.id),
+  )) return { mode: "顺序" };
+  return filters;
+}
+const continuing = computed(() => {
+  const saved = s.bank.practiceSettings?.[s.subject];
+  return saved && ["mode", "chapter", "tag", "type", "level", "list"].every(
+    key => (saved[key] || "") === (f.value[key] || ""),
+  );
+});
 function choose(id) {
   s.subject = id;
-  f.value = { mode: "顺序" };
+  f.value = savedFilters(id);
   subjectsOpen.value = false;
 }
 function quick(index) {
@@ -106,6 +122,7 @@ const mobile = window.matchMedia("(max-width: 760px)");
 const compact = ref(mobile.matches);
 const sheetOpen = ref(false);
 function updateLayout() {
+  cancelSwipe();
   compact.value = mobile.matches;
   sheetOpen.value = false;
 }
@@ -118,34 +135,85 @@ function openSheet() {
   sheetOpen.value = true;
 }
 const drafts = new Map<string, string>();
-let swipe: { x: number; y: number; index: number } | undefined;
+const deck = ref<HTMLElement>();
+const offset = ref(0);
+const neighbor = ref<number>();
+const settling = ref(false);
+const cards = computed(() => neighbor.value === undefined
+  ? [r.value.index]
+  : [r.value.index, neighbor.value]);
+let swipe: { x: number; y: number; index: number; horizontal: boolean } | undefined;
+
+function cardStyle(index: number) {
+  if (!compact.value || (!offset.value && neighbor.value === undefined)) return;
+  const side = index - r.value.index;
+  return {
+    transform: `translate3d(${offset.value + side * deck.value!.clientWidth}px, 0, 0)`,
+    top: side ? `${window.scrollY}px` : undefined,
+  };
+}
+
 function startSwipe(e: TouchEvent) {
-  swipe = undefined;
-  if (!compact.value || busy.value || sheetOpen.value || e.touches.length !== 1) return;
+  if (swipe) cancelSwipe();
+  if (!compact.value || busy.value || settling.value || sheetOpen.value || e.touches.length !== 1) return;
   const target = e.target as HTMLElement;
-  if (target.closest("textarea,input,select,a,[contenteditable],.practice-controls,.practice-heading")) return;
+  if (target.closest("textarea,input,select,a,[contenteditable],.practice-heading")) return;
   for (let el: HTMLElement | null = target; el && el !== e.currentTarget; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
   }
   const { clientX: x, clientY: y } = e.touches[0];
-  if (x > 20 && x < window.innerWidth - 20) swipe = { x, y, index: r.value.index };
+  if (x > 20 && x < window.innerWidth - 20)
+    swipe = { x, y, index: r.value.index, horizontal: false };
 }
+
 function moveSwipe(e: TouchEvent) {
   if (!swipe) return;
-  const point = e.touches[0];
-  if (e.touches.length !== 1 || Math.abs(point.clientY - swipe.y) > 45) swipe = undefined;
-}
-function endSwipe(e: TouchEvent) {
-  const start = swipe;
-  swipe = undefined;
-  if (!start || !compact.value || r.value?.index !== start.index || busy.value || sheetOpen.value) return;
-  const point = e.changedTouches[0];
-  const dx = point.clientX - start.x;
-  const dy = point.clientY - start.y;
-  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 2 || window.getSelection()?.toString()) return;
+  if (e.touches.length !== 1 || busy.value || window.getSelection()?.toString()) return cancelSwipe();
+  const dx = e.touches[0].clientX - swipe.x;
+  const dy = e.touches[0].clientY - swipe.y;
+  if (!swipe.horizontal) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.4) return cancelSwipe();
+    swipe.horizontal = true;
+    clearTimeout(timer);
+  }
   if (e.cancelable) e.preventDefault();
-  const index = start.index + (dx < 0 ? 1 : -1);
-  if (index >= 0 && index < r.value.questions.length) go(index);
+  const index = swipe.index + (dx < 0 ? 1 : -1);
+  neighbor.value = r.value.questions[index] ? index : undefined;
+  offset.value = neighbor.value === undefined ? dx * 0.2 : dx;
+}
+
+function cancelSwipe() {
+  swipe = undefined;
+  if (!settling.value && (offset.value || neighbor.value !== undefined)) void settle();
+}
+
+function endSwipe(e: TouchEvent) {
+  if (!swipe?.horizontal) return cancelSwipe();
+  if (e.cancelable) e.preventDefault();
+  const threshold = Math.min(85, deck.value!.clientWidth * 0.2);
+  const commit = r.value.index === swipe.index && Math.abs(offset.value) >= threshold;
+  swipe = undefined;
+  void settle(commit ? neighbor.value : undefined);
+}
+
+async function settle(index?: number) {
+  settling.value = true;
+  const panel = deck.value!.querySelector<HTMLElement>(".practice-card")!;
+  // Flush the drag position before starting the release transition.
+  panel.getBoundingClientRect();
+  offset.value = index === undefined ? 0 : (r.value.index - index) * deck.value!.clientWidth;
+  const motion = nextTick().then(() =>
+    Promise.allSettled(panel.getAnimations().map(animation => animation.finished)),
+  );
+  try {
+    if (index === undefined) await motion;
+    else await go(index, motion);
+  } finally {
+    settling.value = false;
+    neighbor.value = undefined;
+    offset.value = 0;
+  }
 }
 function set(x) {
   r.value = x;
@@ -156,22 +224,27 @@ async function open(restart = false) {
   drafts.clear();
   set(await api("practice", { ...f.value, subject: s.subject, restart }));
 }
-async function go(index) {
+async function go(index: number, motion?: Promise<unknown>) {
   sheetOpen.value = false;
   clearTimeout(timer);
-  if (busy.value || !r.value) return;
+  if (busy.value || !r.value || (settling.value && !motion)) return;
+  swipe = undefined;
   const round = r.value;
   drafts.set(q.value.id, val.value);
   busy.value = true;
   try {
-    const next = await api("position", { id: round.id, index });
-    if (r.value === round) set(next);
+    const [next] = await Promise.all([api("position", { id: round.id, index }), motion]);
+    if (r.value === round) {
+      neighbor.value = undefined;
+      offset.value = 0;
+      set(next);
+    }
   } finally {
     busy.value = false;
   }
 }
 async function answer(right?: boolean) {
-  if (!r.value || busy.value) return;
+  if (!r.value || busy.value || settling.value) return;
   busy.value = true;
   try {
     const round = r.value;
@@ -229,11 +302,7 @@ onUnmounted(() => clearTimeout(timer));
           </div>
           <button class="focus-action" @click="open()">
             {{
-              f.mode === "背题"
-                ? "开始背题"
-                : current.done
-                  ? "继续练习"
-                  : "开始练习"
+              continuing ? "继续练习" : f.mode === "背题" ? "开始背题" : "开始练习"
             }}
             <ArrowRight :size="17" />
           </button>
@@ -406,10 +475,17 @@ onUnmounted(() => clearTimeout(timer));
       </div></a-modal
     >
   </div>
-  <div v-else class="split practice-session"
-    @touchstart.passive="startSwipe" @touchmove.passive="moveSwipe"
-    @touchcancel="swipe = undefined" @touchend="endSwipe">
-    <div class="card stack">
+  <div v-else ref="deck" class="split practice-session" :class="{ settling }"
+    @touchstart.passive="startSwipe" @touchmove="moveSwipe"
+    @touchcancel="cancelSwipe" @touchend="endSwipe">
+    <div
+      v-for="index in cards"
+      :key="r.questions[index].id"
+      class="card stack practice-card"
+      :class="{ preview: index !== r.index }"
+      :style="cardStyle(index)"
+      :inert="index !== r.index || settling"
+    >
       <div class="row between practice-heading">
         <a-button type="text" aria-label="返回" @click="exit"
           ><ArrowLeft :size="compact ? 20 : 16" /><span v-if="!compact">返回</span></a-button
@@ -417,19 +493,19 @@ onUnmounted(() => clearTimeout(timer));
           <b :title="s.name(s.subject)">{{ s.name(s.subject) }}<template v-if="!compact || r.mode !== '随机'"> · {{ r.mode }}</template></b>
           <small v-if="!compact && r.mode === '随机'" class="random-note">题目和选项顺序均随机</small>
         </div
-        ><span>{{ r.index + 1 }} / {{ r.questions.length }}</span>
+        ><span>{{ index + 1 }} / {{ r.questions.length }}</span>
       </div>
       <a-progress
-        :percent="((r.index + 1) * 100) / r.questions.length"
+        :percent="((index + 1) * 100) / r.questions.length"
         :show-info="false"
         :stroke-color="compact ? 'var(--green)' : undefined"
         :trail-color="compact ? 'var(--line)' : undefined"
         :stroke-width="compact ? 3 : 5"
       /><Question
         class="practice-body"
-        :key="q.id"
-        :q="q"
-        v-model="val"
+        :q="r.questions[index]"
+        :model-value="index === r.index ? val : (r.questions[index].value ?? drafts.get(r.questions[index].id) ?? '')"
+        @update:model-value="val = $event"
         :back="r.mode === '背题'"
         :submitting="busy"
         :instant="instant"
@@ -444,6 +520,7 @@ onUnmounted(() => clearTimeout(timer));
         @click="s.act('removeWrong', { id: q.id })"
         >移出错题本</a-button
       >
+      <Teleport v-if="index === r.index" to=".shell" :disabled="!compact">
       <div class="row between practice-controls">
         <a-button :disabled="!r.index" @click="go(r.index - 1)"
           >上一题</a-button
@@ -466,12 +543,13 @@ onUnmounted(() => clearTimeout(timer));
           v-else
           type="primary"
           :disabled="busy"
-          @click="r.index + 1 === r.questions.length ? exit() : go(r.index + 1)"
+          @click="index + 1 === r.questions.length ? exit() : go(index + 1)"
           >{{
-            r.index + 1 === r.questions.length ? "结束练习" : "下一题"
+            index + 1 === r.questions.length ? "结束练习" : "下一题"
           }}</a-button
         >
       </div>
+      </Teleport>
     </div>
     <component
       :is="compact ? Drawer : 'div'"

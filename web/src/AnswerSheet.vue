@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { theme } from "ant-design-vue";
 import { groupQuestionIndices } from "./rules";
 
 const props = defineProps<{
@@ -8,6 +9,7 @@ const props = defineProps<{
   values?: string[];
 }>();
 defineEmits<{ select: [index: number] }>();
+const { token } = theme.useToken();
 const groups = computed(() => groupQuestionIndices(props.questions));
 </script>
 
@@ -21,15 +23,19 @@ const groups = computed(() => groupQuestionIndices(props.questions));
         <a-button
           v-for="index in indices"
           :key="index"
-          :type="index === current ? 'primary' : 'default'"
+          :type="index === current && (values || questions[index].right == null) ? 'primary' : 'default'"
+          :class="{
+            correct: !values && questions[index].right === true,
+            incorrect: !values && questions[index].right === false,
+          }"
+          :aria-label="!values && questions[index].right != null
+            ? `第${index + 1}题，${questions[index].right ? '答对' : '答错'}`
+            : undefined"
           :aria-current="index === current ? 'step' : undefined"
-          :danger="!values && questions[index].right === false"
           @click="$emit('select', index)"
-          >{{ index + 1
-          }}{{
-            (values ? values[index] : questions[index].right) ? "✓" : ""
-          }}</a-button
         >
+          {{ index + 1 }}{{ values?.[index] ? "✓" : "" }}
+        </a-button>
       </div>
     </section>
   </div>
@@ -57,5 +63,19 @@ small {
   padding-inline: 2px;
   height: 38px;
   font-variant-numeric: tabular-nums;
+}
+.numbers .ant-btn.correct {
+  color: v-bind("token.colorSuccessTextActive");
+  background-color: v-bind("token.colorSuccessBgHover");
+  border-color: v-bind("token.colorSuccessBorder");
+}
+.numbers .ant-btn.incorrect {
+  color: v-bind("token.colorErrorTextActive");
+  background-color: v-bind("token.colorErrorBgHover");
+  border-color: v-bind("token.colorErrorBorder");
+}
+.numbers .ant-btn:is(.correct, .incorrect)[aria-current] {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
 }
 </style>

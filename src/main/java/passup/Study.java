@@ -193,7 +193,25 @@ class Study {
     return d;
   }
 
+  static D practiceScope(D input) {
+    var scope = input.pick("mode subject chapter tag type level list");
+    scope.values().removeIf(v -> v == null || v.toString().isBlank());
+    return scope;
+  }
+
+  // Only keep the last filter per subject here. The round owns the order and position.
+  D practiceSettings(String uid) {
+    var settings = db.find("practiceSettings", uid);
+    return settings == null ? new D("id", uid) : settings;
+  }
+
   D view(D r) {
+    var scope = practiceScope(parse(r.req("scope")));
+    var subject = scope.req("subject");
+    var settings = practiceSettings(r.req("owner"));
+    if (!subject.equals(settings.s("last")) || !scope.equals(settings.get(subject))) {
+      db.save("practiceSettings", settings.add("last", subject, subject, scope));
+    }
     var qs = r.rows("questions");
     if (r.s("mode").equals("随机") && !r.yes("choicesRandomized")) {
       // Upgrade saved rounds once, keeping submitted answers and their order intact.
@@ -289,7 +307,12 @@ class Study {
         List<D> qs = pool(new D());
         if (!admin) qs.removeIf(q -> !visible.contains(q.s("subject")));
         var ids = qs.stream().map(q -> q.s("id")).collect(Collectors.toSet());
+        var settings = practiceSettings(uid);
+        var last = settings.s("last");
+        settings.keySet().retainAll(visible);
         return new D(
+          "practiceSettings", settings,
+          "lastSubject", visible.contains(last) ? last : "",
           "categories",
           admin ? categories : categories.stream()
             .filter(c -> visible.contains(c.s("type").equals("subject") ? c.s("id") : c.s("subject")))
@@ -321,27 +344,45 @@ class Study {
       case "practice": {
         requireSubject(u,p.req("subject"));
         String mode = p.req("mode");
-        String scope = encode(
-          p.pick("mode subject chapter tag type level list")
-        );
+        var filter = practiceScope(p);
+        String scope = encode(filter);
         List<D> qs = pool(p);
         if (!p.s("list").isEmpty()) {
           var keys = marked(uid, p.s("list"), qs.stream().map(q -> q.s("id")).collect(Collectors.toSet()));
           qs.removeIf(q -> !keys.contains(q.s("id")));
         }
         check(!qs.isEmpty(), "暂无题目，请调整筛选范围");
+        var eligible = qs.stream().map(q -> q.s("id")).collect(Collectors.toSet());
         for (D old : db.all("round")) {
-          if (old.s("owner").equals(uid) && old.s("scope").equals(scope)) {
-            if (
-              !p.yes("restart") &&
-              p.s("list").isEmpty() &&
-              old
-                .rows("questions")
-                .stream()
-                .allMatch(q -> db.find("question", q.s("id")) != null)
-            ) return view(old);
-            db.delete("round", old.s("id"));
+          if (!old.s("owner").equals(uid) ||
+              !practiceScope(parse(old.req("scope"))).equals(filter)) continue;
+          if (!p.yes("restart")) {
+            var saved = old.rows("questions");
+            var current = saved.get(old.i("index"));
+            // Keep the saved order and answers, dropping removed questions or marks.
+            var remaining = new ArrayList<D>();
+            int index = 0;
+            for (var item : saved) {
+              if (item == current) index = remaining.size();
+              if (eligible.remove(item.s("id"))) remaining.add(item);
+            }
+            if (!remaining.isEmpty()) {
+              boolean changed = remaining.size() != saved.size();
+              if (!p.s("list").isEmpty() && !eligible.isEmpty()) {
+                qs.removeIf(item -> !eligible.contains(item.s("id")));
+                boolean random = mode.equals("随机");
+                if (random) Collections.shuffle(qs);
+                prepare(qs, random || u.yes("shuffle"));
+                remaining.addAll(qs);
+                changed = true;
+              }
+              if (changed) db.save("round", old.add(
+                "questions", remaining, "index", Math.min(index, remaining.size() - 1)
+              ));
+              return view(old);
+            }
           }
+          db.delete("round", old.s("id"));
         }
         boolean random = mode.equals("随机");
         if (random) Collections.shuffle(qs);

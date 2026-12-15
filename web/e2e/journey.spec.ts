@@ -211,8 +211,26 @@ test("admin setup, student registration, practice and exam", async ({
   await controls.getByText("下一题").click();
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(submit).toBeDisabled();
-  await click("二");
+  await click("三");
   await submit.click();
+  await click("答题卡");
+  const correctNumber = sheet.getByRole("button", { name: "第1题，答对" });
+  const wrongNumber = sheet.getByRole("button", { name: "第2题，答错" });
+  await expect(correctNumber).toHaveText("1");
+  await expect(wrongNumber).toHaveText("2");
+  await expect(wrongNumber).toHaveAttribute("aria-current", "step");
+  for (const property of ["background-color", "color"]) {
+    const channels = (button: typeof correctNumber) => button.evaluate(
+      (el, key) => getComputedStyle(el).getPropertyValue(key).match(/\d+/g)!.map(Number), property,
+    );
+    const green = await channels(correctNumber);
+    const red = await channels(wrongNumber);
+    expect(green[1]).toBeGreaterThan(green[0]);
+    expect(red[0]).toBeGreaterThan(red[1]);
+  }
+  await capture("answer-colors");
+  await wrongNumber.click();
+  await expect(sheet).toBeHidden();
   await controls.getByText("结束练习").click();
   await expect(nav).toBeVisible();
   await click("练习设置");
@@ -238,11 +256,40 @@ test("admin setup, student registration, practice and exam", async ({
       });
   }
   await page.locator(".pick").first().click();
-  await slide(240, 60, 480);
+  const active = page.locator(".practice-card:not(.preview)");
+  const nextCard = page.locator(".practice-card.preview");
+  const left = (await active.boundingBox())!.x;
+  await slide(80, 220, 480);
+  await expect.poll(async () => (await active.boundingBox())!.x).toBe(left);
+  await slide(240, 200, 480);
+  await expect(nextCard).toHaveCount(0);
+  await expect(active).toContainText("1 / 2");
+  await touch.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x:240,y:480}]});
+  await touch.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x:110,y:480}]});
+  await expect.poll(async () => (await active.boundingBox())!.x).toBe(left - 130);
+  expect((await nextCard.boundingBox())!.x).toBe(left + 320 - 130);
+  expect((await controls.boundingBox())!.x).toBe(0);
+  await capture("practice-drag");
+  await touch.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+  await expect(nextCard).toHaveCount(0);
   await expect(page.locator(".practice-heading")).toContainText("2 / 2");
   await slide(60, 240, 250);
+  await expect(nextCard).toHaveCount(0);
   await expect(page.locator(".practice-heading")).toContainText("1 / 2");
   await expect(page.locator(".pick.active")).toHaveCount(1);
+  await slide(240, 60, 480);
+  await expect(nextCard).toHaveCount(0);
+  await expect(active).toContainText("2 / 2");
+  const lastTitle = await active.locator(".practice-body h3").first().innerText();
+  const lastChoices = await active.locator(".pick").allTextContents();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(nav).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".focus-config")).toContainText("随机练习");
+  await click("继续练习");
+  await expect(active).toContainText("2 / 2");
+  await expect(active.locator(".practice-body h3").first()).toHaveText(lastTitle);
+  expect(await active.locator(".pick").allTextContents()).toEqual(lastChoices);
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(nav).toBeVisible();
