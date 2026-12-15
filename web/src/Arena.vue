@@ -118,7 +118,7 @@ async function copy(id: string) {
     v-model:open="open"
     :footer="null"
     :width="wall ? 710 : 520"
-    :centered="wall"
+    :centered="wall || inRoom"
     :wrap-class-name="wall ? 'medal-wall' : ''"
     :mask-closable="false"
     :title="game ? game.title + ' · 好友 PK' : wall ? '我的成就' : tab"

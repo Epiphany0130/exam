@@ -129,7 +129,7 @@ const seconds = computed(() =>
     <p v-if="failure">{{ failure }}</p>
     <p v-else-if="!online">正在连接比赛服务器…</p>
     <template v-else-if="room.result">
-      <div class="center">
+      <div class="race-banner">
         <Trophy :size="36" />
         <h2>
           {{
@@ -173,34 +173,47 @@ const seconds = computed(() =>
       </div>
     </template>
     <template v-else-if="!room.start">
-      <div class="center">
-        {{ room.title }} · 房间码 <code>{{ room.code }}</code><a-button
-          type="link"
-          @click="copy"
-          >复制</a-button
-        >
+      <div class="lobby">
+        <div class="race-banner">
+          <b class="subject" :title="room.title">{{ room.title }}</b>
+          <div class="room-code">
+            房间码 <code>{{ room.code }}</code>
+            <a-button type="link" @click="copy">复制</a-button>
+          </div>
+        </div>
+        <div class="players">
+          <div>
+            <b>我</b
+            ><span :class="{ ready: room.ready }">{{
+              room.ready ? "已准备" : "未准备"
+            }}</span>
+          </div>
+          <div>
+            <b :title="room.opponent">{{ room.opponent || "等待好友加入" }}</b>
+            <span :class="{ ready: room.otherReady }">{{
+              !room.opponent
+                ? "待加入"
+                : !room.online
+                  ? "已离线"
+                  : room.otherReady
+                    ? "已准备"
+                    : "未准备"
+            }}</span>
+          </div>
+        </div>
+        <div class="room-actions">
+          <a-button :disabled="pending" @click="send('leave')"
+            >解散房间</a-button
+          >
+          <a-button
+            type="primary"
+            :disabled="pending || room.ready"
+            @click="send('ready')"
+            >{{ room.ready ? "已准备" : "准备开赛" }}</a-button
+          >
+        </div>
+        <small>5 分钟内未开赛自动解散，关闭弹窗后可重进。</small>
       </div>
-      <p>我 · {{ room.ready ? "已准备" : "未准备" }}</p>
-      <p>
-        {{ room.opponent || "等待好友加入" }}
-        {{
-          room.opponent
-            ? room.otherReady
-              ? "已准备"
-              : room.online
-                ? "未准备"
-                : "已离线"
-            : ""
-        }}
-      </p>
-      <a-button
-        type="primary"
-        :disabled="pending || room.ready"
-        @click="send('ready')"
-        >{{ room.ready ? "等待对手准备" : "准备开赛" }}</a-button
-      >
-      <a-button @click="send('leave')">解散房间</a-button>
-      <small>等待超过 5 分钟自动解散。关闭弹窗后可重新进入。</small>
     </template>
     <template v-else>
       <div
@@ -222,7 +235,7 @@ const seconds = computed(() =>
           :stroke-color="x.name === '我' ? '#159978' : '#e9a044'"
         />
       </div>
-      <h2 v-if="now < room.start" class="center">
+      <h2 v-if="now < room.start" class="race-banner">
         {{ Math.ceil((room.start - now) / 1000) }} 秒后开赛
       </h2>
       <p v-else-if="room.count === 10">已交卷，等待对手完成…</p>
@@ -258,12 +271,66 @@ const seconds = computed(() =>
   </section>
 </template>
 <style scoped>
-.center {
+.race-banner {
+  display: grid;
+  justify-items: center;
   text-align: center;
   background: var(--soft);
   border-radius: 16px;
   padding: 20px 8px;
   color: var(--green);
+}
+.lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.lobby .race-banner {
+  padding: 12px 6px 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.room-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-code button {
+  padding-inline: 6px;
+}
+.players,
+.room-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.players > div {
+  display: grid;
+  text-align: center;
+  gap: 4px;
+}
+.players > div + div {
+  border-left: 1px solid var(--line);
+}
+.subject,
+.players b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.players span,
+.lobby small {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.players .ready {
+  color: var(--green);
+  font-weight: 600;
+}
+.room-actions button {
+  height: 42px;
+  padding-inline: 4px;
 }
 code {
   font-weight: 700;

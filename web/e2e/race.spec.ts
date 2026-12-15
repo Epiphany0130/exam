@@ -68,7 +68,15 @@ test("two students race independently, reconnect and settle", async ({
   const code = await page.locator(".race code").innerText({ timeout: 5000 });
   await guest.getByPlaceholder("输入 8 位房间码").fill(code);
   await guest.getByText("进入房间").click();
-  for (const p of [page, guest]) await p.getByText("准备开赛").click();
+  for (const p of [page, guest]) {
+    await p.setViewportSize({ width: 320, height: 568 });
+    await expect(p.locator(".lobby")).toBeInViewport({ ratio: 1 });
+    for (const label of ["准备开赛", "解散房间", "复制"])
+      await expect(p.getByText(label, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+    await p.getByText("准备开赛").click();
+  }
   async function solve(p: Page, from: number, to: number) {
     for (let i = from; i <= to; i++) {
       await expect(p.locator(".race")).toContainText("第 " + i + " 题", {
