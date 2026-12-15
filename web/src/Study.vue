@@ -368,19 +368,19 @@ onUnmounted(() => clearTimeout(timer));
   </div>
   <div v-else class="split practice-session">
     <div class="card stack">
-      <div class="row between">
+      <div class="row between practice-heading">
         <a-button type="text" @click="exit"
           ><ArrowLeft :size="16" /> 返回</a-button
         ><div style="text-align: center">
-          <b>{{ s.name(s.subject) }} · {{ r.mode }}</b>
+          <b :title="s.name(s.subject)">{{ s.name(s.subject) }} · {{ r.mode }}</b>
           <small v-if="r.mode === '随机'" class="random-note">题目和选项顺序均随机</small>
         </div
-        >{{ r.index + 1 }} / {{ r.questions.length }}
+        ><span>{{ r.index + 1 }} / {{ r.questions.length }}</span>
       </div>
       <a-progress
         :percent="((r.index + 1) * 100) / r.questions.length"
         :show-info="false"
-        :stroke-width="5"
+        :stroke-width="compact ? 3 : 5"
       /><Question
         class="practice-body"
         :key="q.id"

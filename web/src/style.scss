@@ -724,6 +724,37 @@ img {
       padding-bottom: calc(79px + env(safe-area-inset-bottom));
     }
   }
+  .practice-session > .card:first-child {
+    padding-top: 8px;
+    gap: 8px;
+    > .ant-progress {
+      line-height: 0;
+      margin: 0;
+    }
+  }
+  .practice-heading {
+    flex-wrap: nowrap;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.35;
+    .ant-btn {
+      flex: none;
+      padding-inline: 6px;
+      gap: 4px;
+      margin-left: -6px;
+    }
+    b {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    > span {
+      flex: none;
+      color: var(--quiet);
+      font-variant-numeric: tabular-nums;
+    }
+  }
   .practice-controls {
     position: fixed;
     inset: auto 0 0;
