@@ -19,7 +19,13 @@ import { choice, milestones } from "./rules";
 import Race from "./Race.vue";
 import Rich from "./Rich.vue";
 const s = use(),
-  live = ref(false),
+  mode = ref("实时竞速"),
+  live = computed(() => mode.value === "实时竞速"),
+  inRoom = ref(false),
+  raceKey = ref(0),
+  history = computed(() =>
+    games.value.filter((g) => g.id.startsWith("live-") === live.value),
+  ),
   open = ref(false),
   tab = ref("好友 PK"),
   code = ref(""),
@@ -58,7 +64,8 @@ async function refresh() {
   games.value = (await api("arena")).items;
 }
 async function show(name: string) {
-  live.value = false;
+  mode.value = "实时竞速";
+  inRoom.value = false;
   tab.value = name;
   subject.value = s.subject;
   open.value = true;
@@ -197,65 +204,94 @@ async function copy(id: string) {
         </article>
       </div>
     </section>
-    <Race
-      v-else-if="live && open"
-      @back="
-        live = false;
-        refresh();
-      "
-    />
     <div v-else class="stack">
-      <a-button type="primary" size="large" @click="live = true"
-        >实时竞速 · 10 题</a-button
-      >
-      <h3>异步挑战</h3>
-      <p>
-        随机抽取最多 10
-        道客观题，交卷后分享挑战码给一位好友。双方题目相同，答对多者胜，同分比用时。开始即计时。
-      </p>
-      <a-select v-model:value="subject" :options="opts(s.subjects)" />
-      <a-button :disabled="!subject" :loading="busy" @click="play()"
-        >发起挑战并开始答题</a-button
-      >
-      <div class="row">
-        <a-input
-          v-model:value="code"
-          placeholder="输入 8 位挑战码"
-          :maxlength="8"
-        /><a-button :disabled="!code.trim() || busy" @click="play(code.trim())"
-          >加入挑战</a-button
+      <a-segmented
+        v-show="!inRoom"
+        block
+        size="large"
+        v-model:value="mode"
+        :options="['实时竞速', '异步挑战']"
+        :disabled="busy"
+      />
+      <Race
+        v-if="live && open"
+        :key="'race-' + raceKey"
+        @active="inRoom = $event"
+        @back="
+          raceKey++;
+          inRoom = false;
+          refresh();
+        "
+      />
+      <template v-else-if="!live">
+        <p>
+          各自选时间答题，最多 10 题。交卷后分享挑战码，答对多者胜，同分比用时。
+        </p>
+        <a-select v-model:value="subject" :options="opts(s.subjects)" />
+        <a-button
+          type="primary"
+          :disabled="!subject"
+          :loading="busy"
+          @click="play()"
+          >发起挑战并开始答题</a-button
         >
-      </div>
-      <div class="row between">
-        <b>我的战绩</b><a-button type="link" @click="refresh">刷新</a-button>
-      </div>
-      <a-empty v-if="!games.length" description="还没有挑战记录" />
-      <div v-for="g in games" :key="g.id" class="match">
-        <b
-          >{{ g.title }} · {{ g.result || (g.done ? "等待好友" : "进行中") }}</b
-        >
-        <div v-if="g.done">
-          我　{{ g.score }} / {{ g.count }} · {{ (g.ms / 1000).toFixed(3) }} 秒
-        </div>
-        <div v-if="g.result">
-          {{ g.opponent }}　{{ g.otherScore }} / {{ g.count }} ·
-          {{ (g.otherMs / 1000).toFixed(3) }} 秒
-        </div>
-        <div v-else-if="g.done">
-          挑战码 <code>{{ g.id }}</code><a-button
-            type="link"
-            @click="copy(g.id)"
-            >复制</a-button
+        <div class="join-code">
+          <a-input
+            v-model:value="code"
+            placeholder="输入 8 位挑战码"
+            :maxlength="8"
+          /><a-button
+            :disabled="code.trim().length !== 8 || busy"
+            @click="play(code.trim())"
+            >加入挑战</a-button
           >
         </div>
-        <a-button v-else :disabled="busy" @click="play(g.id)"
-          >继续答题</a-button
-        >
-      </div>
+      </template>
+      <template v-if="!inRoom">
+        <div class="row between">
+          <b>{{ live ? "实时战绩" : "异步战绩" }}</b><a-button
+            type="link"
+            @click="refresh"
+            >刷新</a-button
+          >
+        </div>
+        <a-empty v-if="!history.length" description="还没有挑战记录" />
+        <div v-for="g in history" :key="g.id" class="match">
+          <b
+            >{{ g.title }} ·
+            {{ g.result || (g.done ? "等待好友" : "进行中") }}</b
+          >
+          <div v-if="g.done">
+            我　{{ g.score }} / {{ g.count }} ·
+            {{ (g.ms / 1000).toFixed(3) }} 秒
+          </div>
+          <div v-if="g.result">
+            {{ g.opponent }}　{{ g.otherScore }} / {{ g.count }} ·
+            {{ (g.otherMs / 1000).toFixed(3) }} 秒
+          </div>
+          <div v-else-if="g.done">
+            挑战码 <code>{{ g.id }}</code><a-button
+              type="link"
+              @click="copy(g.id)"
+              >复制</a-button
+            >
+          </div>
+          <a-button v-else :disabled="busy" @click="play(g.id)"
+            >继续答题</a-button
+          >
+        </div>
+      </template>
     </div>
   </a-modal>
 </template>
 <style scoped>
+.join-code,
+:deep(.race .join-code) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
 .arena {
   display: grid;
   grid-template-columns: 1fr 1fr;

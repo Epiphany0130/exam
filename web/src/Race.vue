@@ -5,7 +5,7 @@ import { Timer, Swords, Trophy } from "lucide-vue-next";
 import { use, opts, type Row } from "./store";
 import { choice } from "./rules";
 import Rich from "./Rich.vue";
-const emit = defineEmits(["back"]);
+const emit = defineEmits(["back", "active"]);
 const s = use(),
   subject = ref(s.subject),
   code = ref(""),
@@ -75,6 +75,7 @@ function connect() {
     }
     if (!r.start || !room.value.start || !wasOnline) pending.value = false;
     room.value = r.idle ? {} : r;
+    emit("active", !!(r.code || r.result));
     if (r.result) {
       closed = true;
       socket.close();
@@ -118,11 +119,9 @@ const seconds = computed(() =>
 </script>
 <template>
   <section class="stack race">
-    <div class="row between">
+    <div v-if="room.code || failure" class="row between">
       <h3><Swords />实时竞速</h3>
-      <a-button v-if="!room.code || failure" size="small" @click="emit('back')"
-        >返回战绩</a-button
-      >
+      <a-button v-if="failure" @click="emit('back')">重新连接</a-button>
       <small v-else-if="room.start"
         ><Timer :size="15" /> 剩余 {{ seconds }} 秒</small
       >
@@ -151,8 +150,8 @@ const seconds = computed(() =>
     </template>
     <template v-else-if="!room.code">
       <p>
-        双方准备后同时开赛，180 秒内独立完成 10
-        道相同的客观题。答对多者胜，同分比用时。单选和判断点选即提交，不能回退。
+        同时开赛，180 秒独立答 10
+        题。答对多者胜，同分比用时。单选和判断点选即提交。
       </p>
       <a-select v-model:value="subject" :options="opts(s.subjects)" />
       <a-button
@@ -161,7 +160,7 @@ const seconds = computed(() =>
         @click="send('create')"
         >创建实时房间</a-button
       >
-      <div class="row">
+      <div class="join-code">
         <a-input
           v-model:value="code"
           placeholder="输入 8 位房间码"

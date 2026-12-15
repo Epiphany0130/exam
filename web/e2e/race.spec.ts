@@ -35,7 +35,6 @@ test("two students race independently, reconnect and settle", async ({
     });
   async function enter(p: Page) {
     await p.getByText("好友 PK", { exact: true }).first().click();
-    await p.getByText("实时竞速 · 10 题").click();
   }
   async function student(p: Page, n: string) {
     const code = (
