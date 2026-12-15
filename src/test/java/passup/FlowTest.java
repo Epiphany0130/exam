@@ -526,6 +526,27 @@ class FlowTest {
   }
 
   @Test
+  void oldRoundsShowNewExplanationsOnlyWhenAnswersAreVisible() {
+    String sub = subject();
+    D q = question(sub, "单选");
+    D back = call(student, "practice", "mode", "背题", "subject", sub);
+    D drill = call(student, "practice", "mode", "顺序", "subject", sub);
+    db.save("question", q.add("explanation", "新知识点"));
+    D reopened = call(student, "practice", "mode", "背题", "subject", sub);
+    assertEquals(back.s("id"), reopened.s("id"));
+    assertEquals("新知识点", reopened.rows("questions").getFirst().s("explanation"));
+    D hidden = call(student, "resume", "id", drill.s("id")).rows("questions").getFirst();
+    assertFalse(hidden.containsKey("explanation"));
+    D answered = call(student, "answer", "id", drill.s("id"), "index", 0, "value", "A");
+    assertEquals("新知识点", answered.rows("questions").getFirst().s("explanation"));
+    db.save("question", q.add("answer", "B", "explanation", "另一版本"));
+    D original = call(student, "position", "id", back.s("id"), "index", 0)
+      .rows("questions").getFirst();
+    assertEquals("A", original.s("answer"));
+    assertTrue(original.s("explanation").isEmpty());
+  }
+
+  @Test
   void wrongAnswerNotVisibleToOthers() {
     String sub = subject();
     question(sub, "填空");

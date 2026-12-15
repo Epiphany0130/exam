@@ -68,6 +68,7 @@ test("admin setup, student registration, practice and exam", async ({
     title: "一加一等于几？",
     options: ["二", "三"],
     answer: "A",
+    explanation: "计算结果为二。",
     type: "单选",
     level: "简单",
   });
@@ -76,6 +77,7 @@ test("admin setup, student registration, practice and exam", async ({
     title: "四减二等于几？",
     options: ["二", "三"],
     answer: "A",
+    explanation: "计算结果为二。",
     type: "单选",
     level: "简单",
   });
@@ -190,6 +192,7 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(page.locator(".pick.active")).toContainText("二");
   await submit.click();
   await expect(page.getByText("回答正确")).toBeVisible();
+  await expect(page.locator(".feedback-box")).toContainText(/参考答案\s*A\s*解析\s*计算结果为二。/);
   await page.getByText(/AI 讲题 ·/).click();
   await click("开始讲解");
   await expect(page.getByText("先看看加法。")).toBeVisible();

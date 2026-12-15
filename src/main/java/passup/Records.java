@@ -16,6 +16,16 @@ interface Records {
   @Select("select payload from records where kind=#{kind} order by id")
   List<String> scan(String kind);
 
+  @Select("""
+    <script>
+    select payload from records where kind='question' and id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">
+      #{id}
+    </foreach>
+    </script>
+    """)
+  List<String> questions(@Param("ids") List<String> ids);
+
   @Insert(
     "insert into records(kind,id,payload) values(#{kind},#{id},#{payload}) on duplicate key update payload=#{payload}"
   )

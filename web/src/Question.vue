@@ -122,7 +122,10 @@ async function send() {
       <b v-if="q.right !== undefined" :class="q.right ? 'ok' : 'bad'">{{
         q.right ? "回答正确" : "回答错误"
       }}</b>
-      <b>参考答案</b><Rich :text="q.answer" /><Rich :text="q.explanation" />
+      <b>参考答案</b>
+      <Rich :text="q.answer" />
+      <b>解析</b>
+      <Rich :text="q.explanation || '暂无解析'" />
       <div v-if="!review && !back && q.right === undefined" class="row">
         <span>自评</span
         ><a-button @click="emit('answer', false)">答错了</a-button

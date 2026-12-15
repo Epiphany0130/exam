@@ -180,12 +180,26 @@ class Study {
   D view(D r) {
     var qs = r.rows("questions");
     var locked = lockedQuestions(r.s("owner"));
+    Map<String, D> visible = new HashMap<>();
     for (D q : qs) {
       check(!locked.contains(q.s("id")), "考试中不可练习本卷题目");
       if (!q.containsKey("value") && !r.s("mode").equals("背题")) {
         q.remove("answer");
         q.remove("answerMismatch");
         q.remove("explanation");
+      } else {
+        visible.put(q.s("id"), q);
+      }
+    }
+    // Refresh explanations without changing the saved question or grading key.
+    if (!visible.isEmpty()) {
+      for (String raw : db.questions(List.copyOf(visible.keySet()))) {
+        D latest = parse(raw);
+        D snapshot = visible.get(latest.s("id"));
+        String fields = "type title options image answer";
+        if (snapshot.pick(fields).equals(latest.pick(fields))) {
+          snapshot.put("explanation", latest.s("explanation"));
+        }
       }
     }
     return r.add("questions", qs);
