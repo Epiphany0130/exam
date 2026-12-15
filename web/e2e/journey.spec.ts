@@ -89,6 +89,7 @@ test("admin setup, student registration, practice and exam", async ({
     questions: [{ id: question.id, points: 5 }],
     published: true,
   });
+  await api("countdown", { title: "期末倒计时测试", at: Date.now() + 600000 });
   const preview = await api("import/parse", {
     original: "一加一等于几？",
     subject,
@@ -134,6 +135,19 @@ test("admin setup, student registration, practice and exam", async ({
   const width = () => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await width()).toBe(360);
   await capture("study");
+  await expect(page.getByText("期末倒计时测试")).toBeVisible();
+  await click("我的成就");
+  await expect(page.getByText("初出茅庐")).toBeVisible();
+  await page.locator(".ant-modal-close:visible").click();
+  await page.locator(".ant-modal").first().waitFor({ state: "hidden" });
+  await click("好友 PK");
+  await click("发起挑战并开始答题");
+  await page.locator(".pick").first().click();
+  await click("下一题");
+  await page.locator(".pick").first().click();
+  await page.locator(".ant-modal button.ant-btn-primary").click();
+  await expect(page.locator(".match code")).toHaveText(/^[a-f0-9]{8}$/);
+  await page.locator(".ant-modal-close:visible").click();
   await page.getByRole("button", { name: "切换深色" }).click();
   await expect(page.locator(".shell")).toHaveClass(/dark/);
   await capture("dark");

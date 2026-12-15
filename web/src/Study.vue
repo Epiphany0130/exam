@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Countdown from "./Countdown.vue";
+import Arena from "./Arena.vue";
 import AnswerSheet from "./AnswerSheet.vue";
 import { ref, computed, onUnmounted } from "vue";
 import { use, api, opts, types, levels, type Row } from "./store";
@@ -172,6 +174,8 @@ onUnmounted(() => clearTimeout(timer));
     </div>
     <div class="split">
       <div class="stack">
+        <Countdown />
+        <Arena />
         <section class="focus-panel" v-if="current">
           <Books />
           <button class="subject-name" @click="subjectsOpen = true">

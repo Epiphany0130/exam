@@ -23,8 +23,31 @@ class Reports {
     boolean admin = u.yes("admin");
     long now = System.currentTimeMillis();
     switch (action) {
+      case "countdown": {
+        check(admin, "无权限");
+        if (!p.s("id").isEmpty()) db.get("countdown", p.req("id"));
+        if (p.yes("remove")) {
+          db.delete("countdown", p.req("id"));
+          return new D();
+        }
+        check(
+          p.req("title").length() <= 60 && p.time("at") > now,
+          "请填写考试名称和未来的考试时间"
+        );
+        return db.save(
+          "countdown",
+          new D("id", p.s("id"), "title", p.s("title"), "at", p.time("at"))
+        );
+      }
       case "news":
         return new D(
+          "countdowns",
+          db
+            .all("countdown")
+            .stream()
+            .filter(c -> admin || c.time("at") > now)
+            .sorted(Comparator.comparingLong(c -> c.time("at")))
+            .toList(),
           "notices",
           db.all("notice"),
           "feedback",

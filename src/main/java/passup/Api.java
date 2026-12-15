@@ -29,6 +29,9 @@ public class Api {
   Study study;
 
   @Autowired
+  Duels duels;
+
+  @Autowired
   StringRedisTemplate redis;
 
   @Value("${admin.password:}")
@@ -359,6 +362,9 @@ public class Api {
         return info(u);
       }
     }
+    if (Set.of("arena", "challenge", "joinPK", "finishPK").contains(action)) {
+      return duels.run(u, action, p);
+    }
     if (
       Set.of(
         "category",
@@ -393,6 +399,7 @@ public class Api {
         "feedback",
         "resolve",
         "news",
+        "countdown",
         "notice"
       ).contains(action)
     ) return reports.run(u, action, p);

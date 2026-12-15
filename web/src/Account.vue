@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Countdown from "./Countdown.vue";
 import {
   Coins,
   Megaphone,
@@ -54,6 +55,7 @@ async function update() {
     </div>
     <div class="split">
       <div class="stack">
+        <Countdown v-if="m.admin" />
         <div v-if="m.admin" class="card stack">
           <h2><Megaphone />公告管理</h2>
           <a-input v-model:value="notice.title" placeholder="标题" /><a-textarea

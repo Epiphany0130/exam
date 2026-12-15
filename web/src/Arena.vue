@@ -1,0 +1,250 @@
+<script setup lang="ts">
+import { computed, ref, onUnmounted } from "vue";
+import { Swords, Trophy, Medal } from "lucide-vue-next";
+import { message } from "ant-design-vue";
+import { use, api, opts, type Row } from "./store";
+import { choice, milestones } from "./rules";
+import Rich from "./Rich.vue";
+const s = use(),
+  open = ref(false),
+  tab = ref("好友 PK"),
+  code = ref(""),
+  subject = ref(""),
+  games = ref<Row[]>([]),
+  game = ref<Row>(),
+  answers = ref<string[]>([]),
+  index = ref(0),
+  busy = ref(false),
+  now = ref(Date.now());
+const timer = setInterval(() => (now.value = Date.now()), 1000);
+onUnmounted(() => clearInterval(timer));
+const q = computed(() => game.value?.questions[index.value]);
+const badges = computed(() =>
+  milestones(
+    s.stats.events,
+    games.value.filter((g) => g.result === "胜").length,
+  ),
+);
+const letter = (i: number) => String.fromCharCode(65 + i);
+async function refresh() {
+  games.value = (await api("arena")).items;
+}
+async function show(name: string) {
+  tab.value = name;
+  subject.value = s.subject;
+  open.value = true;
+  await refresh();
+}
+async function play(id?: string) {
+  busy.value = true;
+  try {
+    const r = id
+      ? await api("joinPK", { id })
+      : await api("challenge", { subject: subject.value });
+    answers.value = r.questions.map(() => "");
+    index.value = 0;
+    now.value = Date.now();
+    game.value = r;
+  } finally {
+    busy.value = false;
+  }
+}
+async function submit() {
+  busy.value = true;
+  try {
+    const r = await api("finishPK", {
+      id: game.value!.id,
+      answers: answers.value,
+    });
+    game.value = undefined;
+    code.value = "";
+    games.value = [r, ...games.value.filter((g) => g.id !== r.id)];
+    message.success(r.host ? "已交卷，请分享挑战码" : "已交卷，查看战绩");
+  } finally {
+    busy.value = false;
+  }
+}
+async function copy(id: string) {
+  try {
+    await navigator.clipboard.writeText(id);
+    message.success("挑战码已复制");
+  } catch {
+    message.info("请长按挑战码复制");
+  }
+}
+</script>
+<template>
+  <div class="arena">
+    <a-button @click="show('好友 PK')"><Swords :size="17" />好友 PK</a-button>
+    <a-button @click="show('成就')"><Trophy :size="17" />我的成就</a-button>
+  </div>
+  <a-modal
+    v-model:open="open"
+    :footer="null"
+    :mask-closable="false"
+    :title="game ? game.title + ' · 好友 PK' : tab"
+  >
+    <div v-if="game" class="stack">
+      <div class="row between">
+        <b>{{ index + 1 }} / {{ game.count }} · {{ q.type }}</b
+        ><span
+          >已用
+          {{ Math.max(0, Math.floor((now - game.start) / 1000)) }} 秒</span
+        >
+      </div>
+      <Rich :text="q.title" /><img
+        v-if="q.image"
+        :src="q.image"
+        style="max-width: 100%"
+      />
+      <button
+        v-for="(opt, i) in q.options"
+        :key="i"
+        class="pick"
+        :aria-pressed="answers[index].includes(letter(Number(i)))"
+        @click="
+          answers[index] = choice(
+            answers[index],
+            letter(Number(i)),
+            q.type === '多选',
+          )
+        "
+      >
+        <b>{{ letter(Number(i)) }}</b><Rich :text="opt" />
+      </button>
+      <div class="row between">
+        <a-button :disabled="!index" @click="index--">上一题</a-button>
+        <a-button
+          v-if="index + 1 < game.count"
+          type="primary"
+          :disabled="!answers[index]"
+          @click="index++"
+          >下一题</a-button
+        >
+        <a-button
+          v-else
+          type="primary"
+          :disabled="answers.includes('')"
+          :loading="busy"
+          @click="submit"
+          >交卷</a-button
+        >
+      </div>
+      <small>离开后继续计时，刷新页面会清空本场已选答案。</small>
+    </div>
+    <div v-else-if="tab === '成就'" class="stack">
+      <b
+        >已解锁 {{ badges.filter((b) => b.n >= b.goal).length }} /
+        {{ badges.length }} 枚勋章</b
+      >
+      <div v-for="b in badges" :key="b.title" class="row">
+        <Medal :size="29" :color="b.n >= b.goal ? '#e79528' : 'var(--quiet)'" />
+        <div style="flex: 1">
+          <div class="row between">
+            <b>{{ b.title }}</b
+            ><small>{{
+              b.n >= b.goal ? "已解锁" : b.n + " / " + b.goal
+            }}</small>
+          </div>
+          <small>{{ b.rule }}</small><a-progress
+            :percent="Math.min(100, (b.n / b.goal) * 100)"
+            :show-info="false"
+            size="small"
+          />
+        </div>
+      </div>
+    </div>
+    <div v-else class="stack">
+      <p>
+        随机抽取最多 10
+        道客观题，交卷后分享挑战码给一位好友。双方题目相同，答对多者胜，同分比用时。开始即计时。
+      </p>
+      <a-select v-model:value="subject" :options="opts(s.subjects)" />
+      <a-button
+        type="primary"
+        :disabled="!subject"
+        :loading="busy"
+        @click="play()"
+        >发起挑战并开始答题</a-button
+      >
+      <div class="row">
+        <a-input
+          v-model:value="code"
+          placeholder="输入 8 位挑战码"
+          :maxlength="8"
+        /><a-button :disabled="!code.trim() || busy" @click="play(code.trim())"
+          >加入挑战</a-button
+        >
+      </div>
+      <div class="row between">
+        <b>我的战绩</b><a-button type="link" @click="refresh">刷新</a-button>
+      </div>
+      <a-empty v-if="!games.length" description="还没有挑战记录" />
+      <div v-for="g in games" :key="g.id" class="match">
+        <b
+          >{{ g.title }} · {{ g.result || (g.done ? "等待好友" : "进行中") }}</b
+        >
+        <div v-if="g.done">
+          我　{{ g.score }} / {{ g.count }} · {{ (g.ms / 1000).toFixed(3) }} 秒
+        </div>
+        <div v-if="g.result">
+          {{ g.opponent }}　{{ g.otherScore }} / {{ g.count }} ·
+          {{ (g.otherMs / 1000).toFixed(3) }} 秒
+        </div>
+        <div v-else-if="g.done">
+          挑战码 <code>{{ g.id }}</code><a-button
+            type="link"
+            @click="copy(g.id)"
+            >复制</a-button
+          >
+        </div>
+        <a-button v-else :disabled="busy" @click="play(g.id)"
+          >继续答题</a-button
+        >
+      </div>
+    </div>
+  </a-modal>
+</template>
+<style scoped>
+.arena {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.arena button,
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 12px;
+  height: auto;
+}
+.arena button {
+  justify-content: center;
+  font-weight: 600;
+}
+.arena button:first-child svg,
+.pick[aria-pressed="true"] {
+  color: var(--green);
+}
+.arena button:last-child svg {
+  color: #e79528;
+}
+.pick {
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.pick[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--soft);
+}
+.match {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+</style>

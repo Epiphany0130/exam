@@ -47,3 +47,15 @@ it("groups by first appearance while preserving original question indices", () =
     { type: "简答", indices: [3] },
   ]);
 });
+
+import { milestones } from "./rules";
+it("保留历史最长连续学习和连对记录", () => {
+  const events = Array.from({ length: 7 }, (_, i) => ({
+    at: i * 86400000,
+    right: true,
+  }));
+  events.push({ at: 12 * 86400000, right: false });
+  expect(milestones(events.reverse(), 1).map((m) => m.n)).toEqual([
+    8, 8, 8, 7, 7, 1, 1, 1,
+  ]);
+});

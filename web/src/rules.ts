@@ -32,3 +32,38 @@ export function groupQuestionIndices(questions: { type: string }[]) {
   });
   return Array.from(groups, ([type, indices]) => ({ type, indices }));
 }
+
+export function milestones(events: Record<string, any>[], wins: number) {
+  let run = 0,
+    best = 0,
+    days = 0,
+    longest = 0,
+    last = -2;
+  const subjects = new Set<string>();
+  for (const e of [...events].sort((a, b) => a.at - b.at)) {
+    subjects.add(e.subject);
+    run = e.right ? run + 1 : 0;
+    best = Math.max(run, best);
+    const d = day(e.at);
+    if (d !== last) {
+      days = d === last + 1 ? days + 1 : 1;
+      last = d;
+      longest = Math.max(longest, days);
+    }
+  }
+  return [
+    { title: "初出茅庐", rule: "完成首次练习作答", n: events.length, goal: 1 },
+    { title: "百题斩", rule: "累计练习 100 题", n: events.length, goal: 100 },
+    {
+      title: "刷题达人",
+      rule: "累计练习 1000 题",
+      n: events.length,
+      goal: 1000,
+    },
+    { title: "百发百中", rule: "连续答对 30 题", n: best, goal: 30 },
+    { title: "持之以恒", rule: "连续练习 7 天", n: longest, goal: 7 },
+    { title: "博学多才", rule: "练习 3 门科目", n: subjects.size, goal: 3 },
+    { title: "首战告捷", rule: "赢得一次好友 PK", n: wins, goal: 1 },
+    { title: "常胜将军", rule: "累计赢得 10 场 PK", n: wins, goal: 10 },
+  ];
+}

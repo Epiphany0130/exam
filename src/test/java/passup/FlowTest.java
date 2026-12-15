@@ -656,4 +656,41 @@ class FlowTest {
     }
     assertTrue(api.run("", "register", form).containsKey("token"));
   }
+
+  @Test
+  void duelAndCountdown() {
+    String sub = subject();
+    question(sub, "多选");
+    D start = call(student, "challenge", "subject", sub);
+    String code = start.req("id");
+    assertFalse(start.rows("questions").getFirst().containsKey("answer"));
+    assertEquals(
+      start.time("start"),
+      call(student, "joinPK", "id", code).time("start")
+    );
+    D host = student;
+    setup();
+    assertThrows(Exception.class, () -> call(student, "joinPK", "id", code));
+    call(host, "finishPK", "id", code, "answers", List.of("CA"));
+    assertThrows(Exception.class, () ->
+      call(host, "finishPK", "id", code, "answers", List.of("A"))
+    );
+    call(student, "joinPK", "id", code);
+    assertEquals(
+      "负",
+      call(student, "finishPK", "id", code, "answers", List.of("A")).s("result")
+    );
+    assertEquals(
+      "胜",
+      call(host, "arena").rows("items").getFirst().s("result")
+    );
+    long at = System.currentTimeMillis() + 60000;
+    assertThrows(Exception.class, () ->
+      call(student, "countdown", "title", "期末", "at", at)
+    );
+    var c = call(admin, "countdown", "title", "期末", "at", at);
+    assertTrue(call(student, "news").rows("countdowns").contains(c));
+    call(admin, "countdown", "id", c.s("id"), "remove", true);
+    assertFalse(call(student, "news").rows("countdowns").contains(c));
+  }
 }
