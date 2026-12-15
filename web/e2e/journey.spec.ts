@@ -62,7 +62,7 @@ test("admin setup, student registration, practice and exam", async ({
   const code = (
     await api("invite", { count: 1, uses: 1, expires: Date.now() + 600000 })
   ).items[0].id;
-  const subject = (await api("category", { type: "subject", name: "数学" })).id;
+  const subject = (await api("category", { type: "subject", audience: [group], name: "数学" })).id;
   const question = await api("question", {
     subject,
     title: "一加一等于几？",

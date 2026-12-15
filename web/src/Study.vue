@@ -206,7 +206,7 @@ onUnmounted(() => clearTimeout(timer));
         <div v-else class="focus-panel no-subjects">
           <Books />
           <h2>暂无练习科目</h2>
-          <p>等待管理员添加题目</p>
+          <p>请联系管理员为你的专业或班级分配科目</p>
           <button class="focus-action" @click="s.refresh()">
             刷新科目 <RotateCcw :size="15" />
           </button>

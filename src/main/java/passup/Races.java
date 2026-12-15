@@ -234,6 +234,7 @@ class Races extends TextWebSocketHandler {
       List<D> pool = null;
       String title = "";
       if (action.equals("create")) {
+        duels.study.requireSubject(u,p.req("subject"));
         title = duels.db.get("category", p.req("subject")).req("name");
         pool = duels.study.pool(p.pick("subject"));
         pool.removeIf(Study::subjective);
@@ -261,8 +262,10 @@ class Races extends TextWebSocketHandler {
             r = rooms.get(p.req("code").toLowerCase(Locale.ROOT));
             check(r != null && r.players.size() == 1, "房间不存在或已满");
           }
+          duels.study.requireSubject(u,r.questions.getFirst().s("subject"));
           r.players.add(new Player(u, s));
         }
+        duels.study.requireSubject(u,r.questions.getFirst().s("subject"));
         Player me = r.find(uid);
         if (action.equals("resume")) {
           if (me.socket != null && me.socket != s) send(

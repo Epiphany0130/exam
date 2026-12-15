@@ -164,11 +164,12 @@ class Exams {
         );
       }
       case "papers":
+        var visible = study.subjects(u,db.all("category"));
         return Api.items(
           db
             .all("paper")
             .stream()
-            .filter(x -> admin || x.yes("published"))
+            .filter(x -> admin || (x.yes("published") && visible.contains(x.s("subject"))))
             .map(x ->
               admin
                 ? x
@@ -177,6 +178,7 @@ class Exams {
             .toList()
         );
       case "attempts":
+        var available = study.subjects(u,db.all("category"));
         return Api.items(
           db
             .all("attempt")
@@ -185,6 +187,7 @@ class Exams {
               a ->
                 a.s("owner").equals(uid) || (admin && !a.s("paper").isEmpty())
             )
+            .filter(a -> admin || available.contains(a.rows("questions").getFirst().s("subject")))
             .map(a -> {
               D d = a.pick(
                 "id owner name title state paper total max end submitted published"
@@ -205,6 +208,7 @@ class Exams {
       case "start": {
         boolean self = action.equals("mock");
         D paper = self ? p : db.get("paper", p.req("id"));
+        study.requireSubject(u,paper.req("subject"));
         long end = now + paper.i("minutes") * 60000L;
         check(end > now, "时长无效");
         if (!self) {
@@ -260,6 +264,7 @@ class Exams {
         boolean mine = a.s("owner").equals(uid),
           self = a.s("paper").isEmpty();
         check(mine || (admin && !self), "无权查看该答卷");
+        study.requireSubject(u,a.rows("questions").getFirst().s("subject"));
         boolean live = a.s("state").equals(LIVE);
         var qs = a.rows("questions");
         if (action.equals("save") || action.equals("submit")) {

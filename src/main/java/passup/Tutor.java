@@ -96,6 +96,7 @@ class Tutor {
     check(ref.length() <= 64 && db.find("chat", ref) == null, "请求已处理");
     check(study.lockedQuestions(uid).isEmpty(), "考试中禁止讲题");
     D q = db.get("question", qid);
+    study.requireSubject(u,q.req("subject"));
     var history = history(uid, qid);
     List<D> prompts = new ArrayList<>();
     prompts.add(
@@ -299,7 +300,9 @@ class Tutor {
 
   @PostMapping("/api/tutor/history")
   D messages(@RequestHeader("X-Session") String token, @RequestBody D p) {
-    var uid = api.user(token).s("id");
+    var u = api.user(token);
+    var uid = u.s("id");
+    study.requireSubject(u,db.get("question",p.req("id")).req("subject"));
     check(study.lockedQuestions(uid).isEmpty(), "考试中不可查看");
     return Api.items(history(uid, p.s("id")));
   }

@@ -66,6 +66,7 @@ class Duels {
     D d;
     List<D> qs;
     if (action.equals("challenge")) {
+      study.requireSubject(u,p.req("subject"));
       var sub = db.get("category", p.req("subject"));
       qs = study.pool(p.pick("subject"));
       qs.removeIf(Study::subjective);
@@ -95,6 +96,7 @@ class Duels {
       String code = p.req("id").toLowerCase(Locale.ROOT);
       d = db.get("duel", code);
       qs = db.get("duelPaper", code).rows("questions");
+      study.requireSubject(u,qs.getFirst().s("subject"));
       if (
         action.equals("joinPK") &&
         !uid.equals(d.s("host")) &&

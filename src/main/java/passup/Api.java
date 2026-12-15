@@ -194,6 +194,10 @@ public class Api {
       );
     }
     organization(p);
+    if (pending != null) {
+      for (String field : List.of("major", "group"))
+        check(pending.s(field).isEmpty() || pending.s(field).equals(p.s(field)), "请选择名单中登记的专业和班级");
+    }
     email(p);
     check(!p.s("name").isEmpty(), "请填写真实姓名");
     String no = p.s("studentId");
@@ -503,7 +507,8 @@ public class Api {
                 db
                   .all("group")
                   .stream()
-                  .noneMatch(x -> x.s("parent").equals(g.s("id"))),
+                  .noneMatch(x -> x.s("parent").equals(g.s("id"))) &&
+                db.all("category").stream().noneMatch(c -> c.list("audience").contains(g.s("id"))),
               "仍有关联记录"
             );
             db.delete("group", g.s("id"));

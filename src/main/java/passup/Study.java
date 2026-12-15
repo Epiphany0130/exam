@@ -88,6 +88,22 @@ class Study {
     return q;
   }
 
+  boolean allowed(D u, D c) {
+    if (u.yes("admin")) return true;
+    if (c == null || !"subject".equals(c.s("type"))) return false;
+    var audience = c.list("audience");
+    return audience.contains(u.s("major")) || audience.contains(u.s("group"));
+  }
+
+  Set<String> subjects(D u, List<D> categories) {
+    return categories.stream().filter(c -> c.s("type").equals("subject") && allowed(u,c))
+      .map(c -> c.s("id")).collect(Collectors.toSet());
+  }
+
+  void requireSubject(D u, String subject) {
+    check(allowed(u, db.find("category", subject)), "该科目未向你的专业或班级开放");
+  }
+
   List<D> pool(D filter) {
     return db
       .all("question")
@@ -104,7 +120,7 @@ class Study {
       .collect(Collectors.toCollection(ArrayList::new));
   }
 
-  List<String> marked(String uid, String flag) {
+  List<String> marked(String uid, String flag, Set<String> ids) {
     return db
       .all("mark")
       .stream()
@@ -112,7 +128,7 @@ class Study {
         m ->
           m.s("owner").equals(uid) &&
           m.yes(flag) &&
-          db.find("question", m.s("question")) != null
+          ids.contains(m.s("question"))
       )
       .map(m -> m.s("question"))
       .toList();
@@ -196,7 +212,7 @@ class Study {
       for (String raw : db.questions(List.copyOf(visible.keySet()))) {
         D latest = parse(raw);
         D snapshot = visible.get(latest.s("id"));
-        String fields = "type title options image answer";
+        String fields = "subject type title options image answer";
         if (snapshot.pick(fields).equals(latest.pick(fields))) {
           snapshot.put("explanation", latest.s("explanation"));
         }
@@ -214,9 +230,16 @@ class Study {
         p.req("name");
         String type = p.req("type");
         check(Set.of("subject", "tag", "chapter").contains(type), "类型错误");
+        if (type.equals("subject") && p.containsKey("audience") && !p.yes("remove")) {
+          var targets = p.list("audience").stream().distinct().toList();
+          for (String key : targets) db.get("group",key);
+          p.put("audience",targets);
+        }
         if (!type.equals("subject")) category(p.req("subject"), "subject", "");
         if (!p.s("id").isEmpty()) {
           D old = db.get("category", p.s("id"));
+          check(old.s("type").equals(type), "分类类型不匹配");
+          if (type.equals("subject")) old.putAll(p.pick("audience"));
           if (p.yes("remove")) {
             String key = p.s("id");
             check(
@@ -237,7 +260,7 @@ class Study {
           }
           return db.save("category", old.add("name", p.s("name")));
         }
-        return db.save("category", p.pick("name type subject"));
+        return db.save("category", p.pick(type.equals("subject") ? "name type audience" : "name type subject"));
       }
       case "question": {
         check(admin, "无权限");
@@ -256,10 +279,16 @@ class Study {
         );
       }
       case "bank": {
+        var categories = db.all("category");
+        var visible = subjects(u,categories);
         List<D> qs = pool(new D());
+        if (!admin) qs.removeIf(q -> !visible.contains(q.s("subject")));
+        var ids = qs.stream().map(q -> q.s("id")).collect(Collectors.toSet());
         return new D(
           "categories",
-          db.all("category"),
+          admin ? categories : categories.stream()
+            .filter(c -> visible.contains(c.s("type").equals("subject") ? c.s("id") : c.s("subject")))
+            .map(c -> c.pick("id name type subject")).toList(),
           "questions",
           admin
             ? qs
@@ -268,14 +297,14 @@ class Study {
                 .map(q -> q.pick("id subject chapter tags type level"))
                 .toList(),
           "wrong",
-          marked(uid, "wrong"),
+          marked(uid, "wrong", ids),
           "favorite",
-          marked(uid, "favorite")
+          marked(uid, "favorite", ids)
         );
       }
       case "favorite":
       case "removeWrong": {
-        db.get("question", p.req("id"));
+        requireSubject(u,db.get("question", p.req("id")).s("subject"));
         var m = mark(uid, p.req("id"));
         return db.save(
           "mark",
@@ -285,14 +314,14 @@ class Study {
         );
       }
       case "practice": {
-        p.req("subject");
+        requireSubject(u,p.req("subject"));
         String mode = p.req("mode");
         String scope = encode(
           p.pick("mode subject chapter tag type level list")
         );
         List<D> qs = pool(p);
         if (!p.s("list").isEmpty()) {
-          var keys = marked(uid, p.s("list"));
+          var keys = marked(uid, p.s("list"), qs.stream().map(q -> q.s("id")).collect(Collectors.toSet()));
           qs.removeIf(q -> !keys.contains(q.s("id")));
         }
         check(!qs.isEmpty(), "暂无题目，请调整筛选范围");
@@ -331,6 +360,7 @@ class Study {
       }
       default: {
         var r = owned("round", p, uid);
+        requireSubject(u,parse(r.req("scope")).req("subject"));
         if (action.equals("resume")) return view(r);
         var qs = r.rows("questions");
         int index = p.i("index");

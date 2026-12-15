@@ -65,9 +65,19 @@ async function save() {
   else await s.act("question", d);
   draft.value = undefined;
 }
+const audienceOptions = computed(() =>
+  s.groups.map((g) => ({
+    value: g.id,
+    label: g.type === "major" ? g.name + "（整个专业）" : s.name(g.parent) + " / " + g.name,
+  })),
+);
+function audienceLabel(x: Row) {
+  return x.audience?.map((id: string) => audienceOptions.value.find(o => o.value === id)?.label).join("、") || "未分配，仅管理员可见";
+}
 async function add() {
   await s.act("category", {
     ...category.value,
+    audience: category.value.type === "subject" ? category.value.audience ?? [] : undefined,
     subject: category.value.type === "subject" ? "" : s.subject,
   });
   category.value = { type: category.value.type };
@@ -169,6 +179,7 @@ function attach(e) {
         <a-select
           :disabled="!!category.id"
           v-model:value="category.type"
+          @change="category.audience = []"
           :options="[
             { label: '科目', value: 'subject' },
             { label: '章节', value: 'chapter' },
@@ -183,8 +194,22 @@ function attach(e) {
           class="grow"
           v-model:value="category.name"
           placeholder="名称"
-        /><a-button type="primary" @click="add">保存</a-button>
+        />
+        <a-button v-if="category.id" @click="category = { type: category.type }">取消</a-button>
+        <a-button type="primary" @click="add">保存</a-button>
       </div>
+      <template v-if="category.type === 'subject'">
+        <strong>题库可见范围</strong>
+        <a-select
+          v-model:value="category.audience"
+          mode="multiple"
+          allow-clear
+          option-filter-prop="label"
+          placeholder="选择专业或班级，可多选"
+          :options="audienceOptions"
+        />
+        <small>选择专业会向该专业所有班级开放。仅限指定班级时，请只选班级。留空时学生不可见，关联考试也会隐藏。</small>
+      </template>
       <div
         class="row between"
         v-for="x in s.bank.categories.filter(
@@ -193,9 +218,12 @@ function attach(e) {
             (c.type === 'subject' || c.subject === s.subject),
         )"
       >
-        {{ x.name }}
+        <div class="grow">
+          <strong>{{ x.name }}</strong>
+          <div v-if="x.type === 'subject'">{{ audienceLabel(x) }}</div>
+        </div>
         <div>
-          <a-button @click="category = { ...x }">改名</a-button
+          <a-button @click="category = { ...x, audience: [...(x.audience ?? [])] }">{{ x.type === 'subject' ? '编辑范围与名称' : '改名' }}</a-button
           ><a-popconfirm
             title="确认删除？"
             @confirm="s.act('category', { ...x, remove: true })"

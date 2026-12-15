@@ -15,6 +15,9 @@ class Reports {
   Records db;
 
   @Autowired
+  Study study;
+
+  @Autowired
   @org.springframework.context.annotation.Lazy
   Tutor tutor;
 
@@ -59,6 +62,7 @@ class Reports {
         );
       case "feedback": {
         var q = db.get("question", p.req("question"));
+        study.requireSubject(u,q.req("subject"));
         return db.save(
           "feedback",
           new D(
@@ -119,9 +123,10 @@ class Reports {
         tutor.configured()
       );
     }
+    var visible = study.subjects(u,db.all("category"));
     var mine = events
       .stream()
-      .filter(e -> e.s("owner").equals(uid))
+      .filter(e -> e.s("owner").equals(uid) && visible.contains(e.s("subject")))
       .toList();
     var date = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
     long from = switch (p.s("period")) {

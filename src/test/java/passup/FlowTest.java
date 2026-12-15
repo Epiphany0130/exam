@@ -119,8 +119,30 @@ class FlowTest {
     assertThrows(Exception.class, () -> call(student, "me"));
   }
 
+  @Test
+  void classAndMajorAudience() {
+    var me = call(student, "me");
+    String sub = subject();
+    String q = question(sub,"单选").req("id");
+    call(student,"favorite","id",q);
+    String round = call(student,"practice","mode","顺序","subject",sub).req("id");
+    String other = call(admin,"group","type","class","parent",me.req("major"),"name",id()).req("id");
+    call(admin,"category","type","subject","id",sub,"name","测试","audience",List.of(other));
+    var bank = call(student,"bank");
+    assertTrue(bank.rows("categories").isEmpty());
+    assertTrue(bank.rows("questions").isEmpty());
+    assertTrue(bank.list("favorite").isEmpty());
+    assertThrows(Exception.class, () -> call(student,"resume","id",round));
+    assertThrows(Exception.class, () -> call(student,"practice","mode","顺序","subject",sub));
+    assertThrows(Exception.class, () -> call(student,"favorite","id",q));
+    call(admin,"category","type","subject","id",sub,"name","测试","audience",List.of(me.req("major")));
+    assertEquals(List.of(q),call(student,"bank").list("favorite"));
+    call(admin,"category","type","subject","id",sub,"name","测试","audience",List.of());
+    assertTrue(call(student,"bank").rows("categories").isEmpty());
+  }
+
   String subject() {
-    return call(admin, "category", "type", "subject", "name", id()).s("id");
+    return call(admin, "category", "type", "subject", "name", id(), "audience", List.of(call(student,"me").req("group"))).s("id");
   }
 
   D question(String sub, String type) {
@@ -696,6 +718,8 @@ class FlowTest {
     assertThrows(Exception.class, () ->
       call(host, "finishPK", "id", code, "answers", List.of("A"))
     );
+    assertThrows(Exception.class, () -> call(student,"joinPK","id",code));
+    call(admin,"category","type","subject","name","共享","id",sub,"audience",List.of(call(host,"me").req("group"),call(student,"me").req("major")));
     call(student, "joinPK", "id", code);
     assertEquals(
       "负",

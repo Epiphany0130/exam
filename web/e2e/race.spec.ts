@@ -22,7 +22,7 @@ test("two students race independently, reconnect and settle", async ({
     await admin("group", { name: "竞速班", type: "class", parent: major })
   ).id;
   const subject = (
-    await admin("category", { type: "subject", name: "竞速科目" })
+    await admin("category", { type: "subject", audience: [group], name: "竞速科目" })
   ).id;
   for (let i = 1; i <= 10; i++)
     await admin("question", {
