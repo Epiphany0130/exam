@@ -196,7 +196,13 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(page.getByText(/剩余 29 积分/)).toBeVisible();
   await page.locator(".ant-drawer-close").click();
   await expect(submit).toHaveCount(0);
+  await page.setViewportSize({ width: 1184, height: 739 });
+  await expect(controls.getByText("上一题")).toBeInViewport({ ratio: 1 });
+  await expect(controls.getByText("下一题")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1024, height: 480 });
+  await expect(controls).toBeInViewport({ ratio: 1 });
   await controls.getByText("下一题").click();
+  await page.setViewportSize({ width: 360, height: 800 });
   await expect(submit).toBeDisabled();
   await click("二");
   await submit.click();

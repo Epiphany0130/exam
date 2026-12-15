@@ -376,6 +376,7 @@ onUnmounted(() => clearTimeout(timer));
         :show-info="false"
         :stroke-width="5"
       /><Question
+        class="practice-body"
         :key="q.id"
         :q="q"
         v-model="val"

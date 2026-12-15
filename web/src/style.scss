@@ -1351,3 +1351,51 @@ img {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+@media (min-width: 761px) {
+  main.wrap:has(.practice-session) {
+    padding-block: 16px;
+  }
+  .practice-session {
+    // The app bar is 72px plus its border, with 16px above and below the cards.
+    height: max(320px, calc(100dvh - 105px));
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+
+    > .card {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      padding: 14px 20px;
+      gap: 10px;
+      min-height: 0;
+    }
+    > .card:first-child {
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      gap: 6px;
+    }
+    .practice-body,
+    .answer-sheet {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      padding: 3px;
+    }
+    .practice-body {
+      gap: 10px;
+      > * {
+        flex-shrink: 0;
+      }
+      .pick {
+        padding: 8px 14px;
+      }
+      .feedback-box {
+        padding: 12px 14px;
+        gap: 6px;
+      }
+    }
+    .practice-controls {
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+  }
+}
