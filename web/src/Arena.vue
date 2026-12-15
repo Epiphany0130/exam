@@ -370,11 +370,11 @@ async function copy(id: string) {
   margin-top: 16px;
 }
 .night {
-  --muted: #afc3bc;
-  --tile: #202d29;
-  --rim: #35453f;
-  --tint: #183d31;
-  --accent: #8ae7be;
+  --muted: #b5b5b5;
+  --tile: #1c1c1c;
+  --rim: #383838;
+  --tint: #292929;
+  --accent: #e6e6e6;
   --gold: #ffda83;
   --shine: #413522;
 }

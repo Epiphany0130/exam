@@ -122,11 +122,11 @@ async function auth() {
     :theme="{
       algorithm: s.me.dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
       token: {
-        colorPrimary: '#078362',
-        colorLink: '#087e60',
-        colorText: s.me.dark ? '#e7f5ef' : '#1b2926',
-        colorTextPlaceholder: s.me.dark ? '#849890' : '#949e9c',
-        colorBorder: s.me.dark ? '#364d46' : '#dfe6e3',
+        colorPrimary: s.me.dark ? '#696969' : '#078362',
+        colorLink: s.me.dark ? '#dedede' : '#087e60',
+        colorText: s.me.dark ? '#f5f5f5' : '#1b2926',
+        colorTextPlaceholder: s.me.dark ? '#999999' : '#949e9c',
+        colorBorder: s.me.dark ? '#404040' : '#dfe6e3',
         borderRadius: 9,
         controlHeight: 39,
         fontSize: 14,

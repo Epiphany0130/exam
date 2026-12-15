@@ -157,7 +157,13 @@ test("admin setup, student registration, practice and exam", async ({
   await page.locator(".ant-modal-close:visible").click();
   await page.getByRole("button", { name: "切换深色" }).click();
   await expect(page.locator(".shell")).toHaveClass(/dark/);
+  await expect(page.locator(".shell")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(page.locator(".focus-panel")).toHaveCSS("background-color", "rgb(20, 20, 20)");
   await capture("dark");
+  await page.setViewportSize({ width: 1184, height: 800 });
+  await expect(page.locator(".appbar")).toBeVisible();
+  await capture("dark-desktop");
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.getByRole("button", { name: "切换浅色" }).click();
   await expect(page.locator(".shell")).not.toHaveClass(/dark/);
   await click("我的");

@@ -128,14 +128,14 @@ hr {
   font-variant-numeric: tabular-nums;
 }
 .dark {
-  --bg: #101b19;
-  --card: #172521;
-  --soft: #1e302a;
-  --ink: #edf6f3;
-  --quiet: #a4b9b2;
-  --line: #2e443c;
-  --mint: #1c4438;
-  --green: #72d7b0;
+  --bg: #000000;
+  --card: #141414;
+  --soft: #212121;
+  --ink: #f5f5f5;
+  --quiet: #b0b0b0;
+  --line: #333333;
+  --mint: #292929;
+  --green: #e5e5e5;
   --warm: #433123;
   --orange: #ffc18a;
   --bad: #522e2c;
@@ -1241,17 +1241,47 @@ img {
   text-decoration: underline;
 }
 .dark .focus-panel {
-  background: linear-gradient(110deg, #213d33, #1b503e);
+  background: var(--card);
   color: var(--ink);
   border-color: var(--line);
+}
+.dark .focus-panel::before {
+  background: linear-gradient(140deg, #ffffff0d, transparent 65%);
+}
+.dark .focus-panel > svg {
+  filter: grayscale(1);
+}
+.dark .focus-action {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+}
+.dark .focus-action:hover {
+  background: #ddd;
+}
+.dark .track {
+  background: var(--line);
+}
+.dark .track i,
+.dark .week-strip .done span {
+  background: #ccc;
+  color: #111;
+}
+.dark .week-strip .today span {
+  box-shadow: inset 0 0 0 1px #999;
+}
+.dark .pick.ok,
+.dark .ok {
+  --green: #72d7b0;
+  --mint: #19382a;
 }
 .dark .focus-config,
 .dark .focus-config b,
 .dark .progress-note {
-  color: #b0eace;
+  color: var(--quiet);
 }
 .dark .focus-config {
-  border-color: #b0eace35;
+  border-color: var(--line);
 }
 .dark .shortcuts button span {
   background: var(--soft);
