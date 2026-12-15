@@ -54,7 +54,7 @@ class Study {
 
   D validate(D p) {
     var q = p.pick(
-      "id subject chapter tags title type options answer explanation level image"
+      "id subject chapter tags title type options answer explanation level image answerMismatch"
     );
     q.req("title");
     q.req("answer");
@@ -184,6 +184,7 @@ class Study {
       check(!locked.contains(q.s("id")), "考试中不可练习本卷题目");
       if (!q.containsKey("value") && !r.s("mode").equals("背题")) {
         q.remove("answer");
+        q.remove("answerMismatch");
         q.remove("explanation");
       }
     }

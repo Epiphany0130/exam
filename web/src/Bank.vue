@@ -56,6 +56,11 @@ async function save() {
     : d.type === "判断"
       ? ["正确", "错误"]
       : [];
+  const original = current.value ?? s.bank.questions.find((q) => q.id === d.id);
+  if (original && (original.answer !== d.answer || original.title !== d.title ||
+      original.type !== d.type || original.options?.join("\n") !== d.options.join("\n")))
+    delete d.answerMismatch;
+  if (current.value) current.value.answerMismatch = d.answerMismatch;
   if (current.value) Object.assign(current.value, d);
   else await s.act("question", d);
   draft.value = undefined;
@@ -220,7 +225,7 @@ function attach(e) {
       <a-empty v-if="!pool.length" description="当前范围暂无题目" />
       <div class="row line question-data" v-for="q in pool">
         <span class="pill">{{ q.type }}</span>
-        <div class="grow"><Rich :text="q.title" /></div>
+        <div class="grow"><Rich :text="q.title" /><b class="bad" v-if="q.answerMismatch">AI 解答与预设答案不一致，请核对</b></div>
         <span class="muted">{{ q.level }}</span><a-button
           type="link"
           @click="edit(q)"
@@ -314,8 +319,9 @@ function attach(e) {
                 {{ pages[q.source].source }} · {{ q.chapterName }} ·
                 {{ q.tagNames?.join(" / ") }} · {{ q.result }}
               </p>
-              <b class="bad" v-if="q.generated?.length"
-                >AI 补全 {{ q.generated.join("、") }}</b
+              <b class="bad" v-if="!q.answer">缺少原答案，请手动补充</b
+              ><b class="bad" v-else-if="q.answerMismatch"
+                >AI 解答与预设答案不一致，已保留原答案</b
               ><a-checkbox
                 v-if="q.duplicate || q.result === '重复'"
                 v-model:checked="q.keep"
@@ -393,6 +399,7 @@ function attach(e) {
           placeholder="选项，每行一项，不带字母"
           v-model:value="draft.lines"
         />
+        <b v-if="draft.answerMismatch" class="bad">AI 解答与预设答案不一致，请核对</b>
         <a-textarea
           placeholder="答案，选择用 A 或 AC，判断 A 对 B 错"
           v-model:value="draft.answer"

@@ -20,7 +20,7 @@ const stub = createServer(async (req, res) => {
           options: ["三", "二"],
           type: "单选",
           answer: "B",
-          generated: ["answer"],
+          index: 0, solution: "B", explanation: "两个一相加得二。",
         },
       ],
     });
