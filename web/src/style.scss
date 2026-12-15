@@ -708,16 +708,29 @@ img {
   .student nav {
     height: var(--mobile-nav-height);
   }
-  .practice-session {
-    padding-bottom: calc(44px + env(safe-area-inset-bottom));
+  .student:has(.practice-session) {
+    nav,
+    .appbar .avatar {
+      display: none;
+    }
+    .profile > span:not(.avatar) {
+      display: block;
+      max-width: 30vw;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    main.wrap {
+      padding-bottom: calc(79px + env(safe-area-inset-bottom));
+    }
   }
   .practice-controls {
     position: fixed;
-    inset: auto 0 var(--mobile-nav-height);
+    inset: auto 0 0;
     z-index: 19;
     background: var(--card);
     border-top: 1px solid var(--line);
-    padding: 10px 16px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -1054,6 +1067,11 @@ img {
   padding: 12px 0;
   width: 100%;
   border-bottom: 1px solid #82998b22;
+}
+.random-note {
+  display: block;
+  color: var(--green);
+  line-height: 1.5;
 }
 .scope-form {
   padding: 15px 0 0;

@@ -195,6 +195,11 @@ class Study {
 
   D view(D r) {
     var qs = r.rows("questions");
+    if (r.s("mode").equals("随机") && !r.yes("choicesRandomized")) {
+      // Upgrade saved rounds once, keeping submitted answers and their order intact.
+      prepare(qs.stream().filter(q -> !q.containsKey("value")).toList(), true);
+      db.save("round", r.add("questions", qs, "choicesRandomized", true));
+    }
     var locked = lockedQuestions(r.s("owner"));
     Map<String, D> visible = new HashMap<>();
     for (D q : qs) {
@@ -338,8 +343,9 @@ class Study {
             db.delete("round", old.s("id"));
           }
         }
-        if (mode.equals("随机")) Collections.shuffle(qs);
-        prepare(qs, u.yes("shuffle"));
+        boolean random = mode.equals("随机");
+        if (random) Collections.shuffle(qs);
+        prepare(qs, random || u.yes("shuffle"));
         return view(
           db.save(
             "round",
@@ -350,6 +356,8 @@ class Study {
               scope,
               "mode",
               mode,
+              "choicesRandomized",
+              random,
               "index",
               0,
               "questions",

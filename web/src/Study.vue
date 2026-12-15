@@ -311,6 +311,9 @@ onUnmounted(() => clearTimeout(timer));
           v-model:value="f.mode"
           :options="['顺序', '随机', '背题']"
         />
+        <small v-if="f.mode === '随机'" class="random-note">
+          题目和选项顺序均随机。单选、多选自动打乱，继续本轮时顺序不变。
+        </small>
         <label>题目范围</label
         ><a-radio-group
           :value="f.list || ''"
@@ -368,7 +371,10 @@ onUnmounted(() => clearTimeout(timer));
       <div class="row between">
         <a-button type="text" @click="exit"
           ><ArrowLeft :size="16" /> 返回</a-button
-        ><b>{{ s.name(s.subject) }} · {{ r.mode }}</b
+        ><div style="text-align: center">
+          <b>{{ s.name(s.subject) }} · {{ r.mode }}</b>
+          <small v-if="r.mode === '随机'" class="random-note">题目和选项顺序均随机</small>
+        </div
         >{{ r.index + 1 }} / {{ r.questions.length }}
       </div>
       <a-progress

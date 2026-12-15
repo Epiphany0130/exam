@@ -569,6 +569,48 @@ class FlowTest {
   }
 
   @Test
+  void randomPracticeShufflesChoicesAndKeepsOriginalGrading() {
+    String sub = subject();
+    question(sub, "单选");
+    question(sub, "多选");
+    question(sub, "判断");
+    call(student, "profile", "shuffle", false);
+    var sequential = call(student, "practice", "mode", "顺序", "subject", sub);
+    assertEquals(List.of("0", "1", "2"), sequential.rows("questions").getFirst().list("order"));
+    var round = call(student, "practice", "mode", "随机", "subject", sub);
+    var qs = round.rows("questions");
+    var changed = new java.util.HashSet<String>();
+    for (int n = 0; n < 32 && changed.size() < 2; n++) {
+      for (var item : qs)
+        if (item.s("type").endsWith("选") && !item.list("order").equals(List.of("0", "1", "2")))
+          changed.add(item.s("type"));
+      if (changed.size() < 2) {
+        round = call(student, "practice", "mode", "随机", "subject", sub, "restart", true);
+        qs = round.rows("questions");
+      }
+    }
+    assertEquals(java.util.Set.of("单选", "多选"), changed);
+    for (int i = 0; i < qs.size(); i++) {
+      var q = qs.get(i);
+      var order = q.list("order");
+      if (q.s("type").equals("判断")) assertEquals(List.of("0", "1"), order);
+      else {
+        assertEquals(List.of("0", "1", "2"), order.stream().sorted().toList());
+      }
+      var result = call(student, "answer", "id", round.req("id"), "index", i,
+        "value", q.s("type").equals("多选") ? "CA" : "A");
+      assertTrue(result.rows("questions").get(i).yes("right"));
+    }
+    var again = call(student, "practice", "mode", "随机", "subject", sub);
+    assertEquals(round.req("id"), again.req("id"));
+    for (int i = 0; i < qs.size(); i++) {
+      var resumed = again.rows("questions").get(i);
+      assertEquals(qs.get(i).req("id"), resumed.req("id"));
+      assertEquals(qs.get(i).list("order"), resumed.list("order"));
+    }
+  }
+
+  @Test
   void wrongAnswerNotVisibleToOthers() {
     String sub = subject();
     question(sub, "填空");
