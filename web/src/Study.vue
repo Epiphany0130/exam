@@ -130,6 +130,9 @@ mobile.addEventListener("change", updateLayout);
 onUnmounted(() => mobile.removeEventListener("change", updateLayout));
 
 let timer: number;
+function pauseAdvance() {
+  clearTimeout(timer);
+}
 function openSheet() {
   clearTimeout(timer);
   sheetOpen.value = true;
@@ -257,7 +260,7 @@ async function answer(right?: boolean) {
     if (r.value !== round) return;
     set(result);
     if (
-      s.me.auto &&
+      (["单选", "多选"].includes(q.value.type) || s.me.auto) &&
       !sheetOpen.value &&
       q.value.right &&
       r.value!.index + 1 < r.value!.questions.length
@@ -510,6 +513,7 @@ onUnmounted(() => clearTimeout(timer));
         :submitting="busy"
         :instant="instant"
         @answer="answer"
+        @inspect="pauseAdvance"
       >
         <template v-if="compact && r.mode === '随机'" #hint>
           <small class="random-note">题目和选项顺序均随机</small>

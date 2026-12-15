@@ -147,6 +147,7 @@ async function update() {
       <div class="card stack">
         <h3><SlidersHorizontal />偏好设置</h3>
         <template v-if="!m.admin">
+          <small>单选、多选提交后答对自动进入下一题，答错停留查看解析。</small>
           <b>练习提交方式（单选、判断）</b>
           <a-radio-group
             aria-label="练习提交方式"
@@ -166,7 +167,7 @@ async function update() {
             ? [['dark', '深色模式']]
             : [
                 ['dark', '深色模式'],
-                ['auto', '答对自动下一题'],
+                ['auto', '其他题型答对自动下一题'],
                 ['shuffle', '打乱选项'],
               ]"
           >{{ label

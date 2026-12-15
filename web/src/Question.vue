@@ -14,7 +14,7 @@ const props = defineProps<{
   instant?: boolean;
 }>();
 const value = defineModel<string>({ default: "" });
-const emit = defineEmits(["answer"]);
+const emit = defineEmits(["answer", "inspect"]);
 const s = use(),
   ask = ref(""),
   chat = ref<Row[]>([]),
@@ -119,7 +119,7 @@ async function send() {
       :rows="4"
       placeholder="输入你的答案"
     />
-    <div v-if="visible" class="card stack feedback-box">
+    <div v-if="visible" class="card stack feedback-box" @pointerdown="emit('inspect')" @keydown="emit('inspect')">
       <b v-if="q.right !== undefined" :class="q.right ? 'ok' : 'bad'">{{
         q.right ? "回答正确" : "回答错误"
       }}</b>
