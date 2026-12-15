@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, onUnmounted } from "vue";
-import { Swords, Trophy, Medal } from "lucide-vue-next";
+import {
+  Swords,
+  Trophy,
+  Sprout,
+  BookOpenCheck,
+  Crown,
+  Target,
+  Flame,
+  Library,
+  Flag,
+  LockKeyhole,
+  Check,
+} from "lucide-vue-next";
 import { message } from "ant-design-vue";
 import { use, api, opts, type Row } from "./store";
 import { choice, milestones } from "./rules";
@@ -24,6 +36,20 @@ const badges = computed(() =>
     s.stats.events,
     games.value.filter((g) => g.result === "胜").length,
   ),
+);
+const icons = [
+  Sprout,
+  BookOpenCheck,
+  Crown,
+  Target,
+  Flame,
+  Library,
+  Flag,
+  Swords,
+];
+const wall = computed(() => !game.value && tab.value === "成就");
+const unlocked = computed(
+  () => badges.value.filter((b) => b.n >= b.goal).length,
 );
 const letter = (i: number) => String.fromCharCode(65 + i);
 async function refresh() {
@@ -81,8 +107,11 @@ async function copy(id: string) {
   <a-modal
     v-model:open="open"
     :footer="null"
+    :width="wall ? 710 : 520"
+    :centered="wall"
+    :wrap-class-name="wall ? 'medal-wall' : ''"
     :mask-closable="false"
-    :title="game ? game.title + ' · 好友 PK' : tab"
+    :title="game ? game.title + ' · 好友 PK' : wall ? '我的成就' : tab"
   >
     <div v-if="game" class="stack">
       <div class="row between">
@@ -132,28 +161,39 @@ async function copy(id: string) {
       </div>
       <small>离开后继续计时，刷新页面会清空本场已选答案。</small>
     </div>
-    <div v-else-if="tab === '成就'" class="stack">
-      <b
-        >已解锁 {{ badges.filter((b) => b.n >= b.goal).length }} /
-        {{ badges.length }} 枚勋章</b
-      >
-      <div v-for="b in badges" :key="b.title" class="row">
-        <Medal :size="29" :color="b.n >= b.goal ? '#e79528' : 'var(--quiet)'" />
-        <div style="flex: 1">
-          <div class="row between">
-            <b>{{ b.title }}</b
-            ><small>{{
-              b.n >= b.goal ? "已解锁" : b.n + " / " + b.goal
-            }}</small>
-          </div>
-          <small>{{ b.rule }}</small><a-progress
-            :percent="Math.min(100, (b.n / b.goal) * 100)"
-            :show-info="false"
-            size="small"
+    <section v-else-if="wall" class="collection" :class="{ night: s.me.dark }">
+      <div class="summary">
+        <Trophy :size="25" />
+        <b>已解锁 {{ unlocked }} / {{ badges.length }} 枚勋章</b>
+        <div class="segments" aria-hidden="true">
+          <i
+            v-for="n in badges.length"
+            :key="n"
+            :class="{ lit: n <= unlocked }"
           />
         </div>
       </div>
-    </div>
+      <div class="shelf">
+        <article
+          v-for="(b, i) in badges"
+          :key="b.title"
+          :class="{ earned: b.n >= b.goal }"
+        >
+          <div class="crest">
+            <component :is="icons[i]" :size="26" :stroke-width="2.2" />
+            <span
+              ><component
+                :is="b.n >= b.goal ? Check : LockKeyhole"
+                :size="11"
+                :stroke-width="2.6"
+            /></span>
+          </div>
+          <b>{{ b.title }}</b>
+          <small>{{ b.rule }}</small>
+          <strong>{{ b.n >= b.goal ? "已解锁" : b.n + " / " + b.goal }}</strong>
+        </article>
+      </div>
+    </section>
     <div v-else class="stack">
       <p>
         随机抽取最多 10
@@ -246,5 +286,181 @@ async function copy(id: string) {
 .match {
   border-top: 1px solid var(--line);
   padding-top: 10px;
+}
+</style>
+
+<style>
+.medal-wall .ant-modal-content {
+  border-radius: 22px;
+  padding: 22px;
+}
+.medal-wall .ant-modal-title {
+  font-size: 20px;
+  font-weight: 750;
+}
+.medal-wall .ant-modal-close {
+  top: 18px;
+  right: 18px;
+}
+@media (max-width: 600px) {
+  .medal-wall .ant-modal-content {
+    padding: 16px;
+  }
+  .medal-wall .ant-modal-close {
+    top: 12px;
+    right: 12px;
+  }
+}
+</style>
+<style scoped>
+.collection {
+  --muted: #60756e;
+  --tile: #f7f9f8;
+  --rim: #e6ede9;
+  --tint: #e3f5ec;
+  --accent: #116349;
+  --gold: #924d07;
+  --shine: #fff6df;
+  margin-top: 16px;
+}
+.night {
+  --muted: #afc3bc;
+  --tile: #202d29;
+  --rim: #35453f;
+  --tint: #183d31;
+  --accent: #8ae7be;
+  --gold: #ffda83;
+  --shine: #413522;
+}
+.summary,
+.segments,
+.crest,
+.crest span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.summary {
+  background: var(--tint);
+  color: var(--accent);
+  padding: 15px;
+  gap: 10px;
+  border-radius: 14px;
+}
+.segments {
+  margin-left: auto;
+  gap: 4px;
+  width: 34%;
+}
+.segments i {
+  height: 7px;
+  border-radius: 6px;
+  background: currentColor;
+  opacity: 0.16;
+  flex: 1;
+}
+.segments .lit {
+  opacity: 1;
+}
+.shelf {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  max-height: calc(100dvh - 200px);
+  overflow: auto;
+}
+article {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 18px 2px 14px;
+  gap: 3px;
+  border: 1px solid var(--rim);
+  background: var(--tile);
+  border-radius: 16px;
+}
+.crest {
+  position: relative;
+  margin-bottom: 9px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f9fffd, #cadcd6);
+  border: 2px solid #bbcec6;
+  box-shadow:
+    inset 0 0 0 3px #eef6f3,
+    0 3px 0 #bacdc6;
+  color: #526f64;
+}
+.crest span {
+  position: absolute;
+  bottom: -2px;
+  right: -5px;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  border: 2px solid var(--tile);
+  background: #60796f;
+  color: white;
+}
+article b {
+  font-size: 15px;
+}
+article small,
+article strong {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+article strong {
+  margin-top: 3px;
+}
+.earned {
+  background: var(--shine);
+  border-color: #e4ba65;
+}
+.earned .crest {
+  background: linear-gradient(145deg, #fff4c0, #ffbf3a);
+  color: #925008;
+  border-color: #edac30;
+  box-shadow:
+    inset 0 0 0 3px #fff2b0,
+    0 3px 0 #d88b21;
+}
+.earned .crest span {
+  background: #12815b;
+  border-color: var(--shine);
+}
+.earned strong {
+  color: var(--gold);
+}
+@media (max-width: 600px) {
+  .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-height: calc(100dvh - 166px);
+  }
+  article {
+    padding: 10px 1px;
+    gap: 1px;
+  }
+  .crest {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 5px;
+  }
+  .crest > svg {
+    width: 21px;
+  }
+  .summary {
+    padding: 10px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .segments {
+    width: 28%;
+    gap: 2px;
+  }
 }
 </style>
