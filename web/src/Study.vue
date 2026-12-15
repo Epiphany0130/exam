@@ -117,32 +117,72 @@ function openSheet() {
   clearTimeout(timer);
   sheetOpen.value = true;
 }
+const drafts = new Map<string, string>();
+let swipe: { x: number; y: number; index: number } | undefined;
+function startSwipe(e: TouchEvent) {
+  swipe = undefined;
+  if (!compact.value || busy.value || sheetOpen.value || e.touches.length !== 1) return;
+  const target = e.target as HTMLElement;
+  if (target.closest("textarea,input,select,a,[contenteditable],.practice-controls,.practice-heading")) return;
+  for (let el: HTMLElement | null = target; el && el !== e.currentTarget; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
+  }
+  const { clientX: x, clientY: y } = e.touches[0];
+  if (x > 20 && x < window.innerWidth - 20) swipe = { x, y, index: r.value.index };
+}
+function moveSwipe(e: TouchEvent) {
+  if (!swipe) return;
+  const point = e.touches[0];
+  if (e.touches.length !== 1 || Math.abs(point.clientY - swipe.y) > 45) swipe = undefined;
+}
+function endSwipe(e: TouchEvent) {
+  const start = swipe;
+  swipe = undefined;
+  if (!start || !compact.value || r.value?.index !== start.index || busy.value || sheetOpen.value) return;
+  const point = e.changedTouches[0];
+  const dx = point.clientX - start.x;
+  const dy = point.clientY - start.y;
+  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 2 || window.getSelection()?.toString()) return;
+  if (e.cancelable) e.preventDefault();
+  const index = start.index + (dx < 0 ? 1 : -1);
+  if (index >= 0 && index < r.value.questions.length) go(index);
+}
 function set(x) {
   r.value = x;
-  val.value = q.value.value || "";
+  val.value = q.value.value ?? drafts.get(q.value.id) ?? "";
   window.scrollTo(0, 0);
 }
 async function open(restart = false) {
+  drafts.clear();
   set(await api("practice", { ...f.value, subject: s.subject, restart }));
 }
 async function go(index) {
   sheetOpen.value = false;
   clearTimeout(timer);
-  if (!busy.value && r.value)
-    set(await api("position", { id: r.value.id, index }));
+  if (busy.value || !r.value) return;
+  const round = r.value;
+  drafts.set(q.value.id, val.value);
+  busy.value = true;
+  try {
+    const next = await api("position", { id: round.id, index });
+    if (r.value === round) set(next);
+  } finally {
+    busy.value = false;
+  }
 }
 async function answer(right?: boolean) {
   if (!r.value || busy.value) return;
   busy.value = true;
   try {
-    set(
-      await api("answer", {
+    const round = r.value;
+    const result = await api("answer", {
         id: r.value.id,
         index: r.value.index,
         value: val.value,
         right,
-      }),
-    );
+      });
+    if (r.value !== round) return;
+    set(result);
     if (
       s.me.auto &&
       !sheetOpen.value &&
@@ -366,20 +406,24 @@ onUnmounted(() => clearTimeout(timer));
       </div></a-modal
     >
   </div>
-  <div v-else class="split practice-session">
+  <div v-else class="split practice-session"
+    @touchstart.passive="startSwipe" @touchmove.passive="moveSwipe"
+    @touchcancel="swipe = undefined" @touchend="endSwipe">
     <div class="card stack">
       <div class="row between practice-heading">
-        <a-button type="text" @click="exit"
-          ><ArrowLeft :size="16" /> 返回</a-button
+        <a-button type="text" aria-label="返回" @click="exit"
+          ><ArrowLeft :size="compact ? 20 : 16" /><span v-if="!compact">返回</span></a-button
         ><div style="text-align: center">
-          <b :title="s.name(s.subject)">{{ s.name(s.subject) }} · {{ r.mode }}</b>
-          <small v-if="r.mode === '随机'" class="random-note">题目和选项顺序均随机</small>
+          <b :title="s.name(s.subject)">{{ s.name(s.subject) }}<template v-if="!compact || r.mode !== '随机'"> · {{ r.mode }}</template></b>
+          <small v-if="!compact && r.mode === '随机'" class="random-note">题目和选项顺序均随机</small>
         </div
         ><span>{{ r.index + 1 }} / {{ r.questions.length }}</span>
       </div>
       <a-progress
         :percent="((r.index + 1) * 100) / r.questions.length"
         :show-info="false"
+        :stroke-color="compact ? 'var(--green)' : undefined"
+        :trail-color="compact ? 'var(--line)' : undefined"
         :stroke-width="compact ? 3 : 5"
       /><Question
         class="practice-body"
@@ -390,7 +434,11 @@ onUnmounted(() => clearTimeout(timer));
         :submitting="busy"
         :instant="instant"
         @answer="answer"
-      />
+      >
+        <template v-if="compact && r.mode === '随机'" #hint>
+          <small class="random-note">题目和选项顺序均随机</small>
+        </template>
+      </Question>
       <a-button
         v-if="compact && f.list === 'wrong'"
         @click="s.act('removeWrong', { id: q.id })"

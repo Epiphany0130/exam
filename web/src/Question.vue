@@ -77,15 +77,16 @@ async function send() {
   <div class="stack">
     <div class="row between">
       <span class="pill">{{ q.type }} · {{ q.level }}</span
-      ><small v-if="q.points">{{ q.score ?? "—" }} / {{ q.points }} 分</small>
+      ><slot name="hint" /><small v-if="q.points">{{ q.score ?? "—" }} / {{ q.points }} 分</small>
       <a-button
         v-if="!live && !s.me.admin"
         type="text"
+        :aria-label="s.bank.favorite.includes(q.id) ? '已收藏' : '收藏'"
         @click="s.act('favorite', { id: q.id })"
         ><Star
           :size="16"
           :fill="s.bank.favorite.includes(q.id) ? '#ecb051' : 'none'"
-        />{{ s.bank.favorite.includes(q.id) ? "已收藏" : "收藏" }}</a-button
+        /><span v-if="!$slots.hint">{{ s.bank.favorite.includes(q.id) ? "已收藏" : "收藏" }}</span></a-button
       >
     </div>
     <h3><Rich :text="q.title" /></h3>

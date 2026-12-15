@@ -724,6 +724,23 @@ img {
       padding-bottom: calc(79px + env(safe-area-inset-bottom));
     }
   }
+  .practice-session {
+    min-height: calc(100dvh - 151px - env(safe-area-inset-bottom));
+    align-content: start;
+    .practice-body .random-note {
+      margin-right: auto;
+      color: var(--quiet);
+      font-size: 12px;
+    }
+    .practice-body .row:has(.random-note) {
+      gap: 6px;
+      .ant-btn {
+        width: 36px;
+        padding: 0;
+        justify-content: center;
+      }
+    }
+  }
   .practice-session > .card:first-child {
     padding-top: 8px;
     gap: 8px;
@@ -733,24 +750,27 @@ img {
     }
   }
   .practice-heading {
-    flex-wrap: nowrap;
-    gap: 6px;
-    font-size: 13px;
-    line-height: 1.35;
+    display: grid;
+    grid-template-columns: 50px minmax(0, 1fr) 50px;
+    gap: 4px;
     .ant-btn {
-      flex: none;
-      padding-inline: 6px;
-      gap: 4px;
-      margin-left: -6px;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      justify-content: center;
+      margin-left: -8px;
     }
     b {
       display: block;
+      font-size: 15px;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
     }
     > span {
-      flex: none;
+      justify-self: end;
+      white-space: nowrap;
+      font-size: 13px;
       color: var(--quiet);
       font-variant-numeric: tabular-nums;
     }

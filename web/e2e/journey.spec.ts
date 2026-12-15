@@ -62,7 +62,7 @@ test("admin setup, student registration, practice and exam", async ({
   const code = (
     await api("invite", { count: 1, uses: 1, expires: Date.now() + 600000 })
   ).items[0].id;
-  const subject = (await api("category", { type: "subject", audience: [group], name: "数学" })).id;
+  const subject = (await api("category", { type: "subject", audience: [group], name: "信息系统分析与设计" })).id;
   const question = await api("question", {
     subject,
     title: "一加一等于几？",
@@ -225,15 +225,25 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(controls).toBeInViewport({ ratio: 1 });
   await expect(nav).toBeHidden();
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.locator(".practice-heading b").evaluate(el => {
-    el.textContent = "信息系统分析与设计 · 随机";
-  });
   const header = await page.locator(".practice-heading").boundingBox();
   const body = await page.locator(".practice-body").boundingBox();
   expect(body!.y - header!.y).toBeLessThan(68);
   expect(await width()).toBe(320);
   await capture("compact-practice");
-  await click("返回");
+  const touch = await page.context().newCDPSession(page);
+  async function slide(from: number, to: number, y: number) {
+    for (const [type, x] of [["touchStart", from], ["touchMove", to], ["touchEnd", to]] as const)
+      await touch.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+  }
+  await page.locator(".pick").first().click();
+  await slide(240, 60, 480);
+  await expect(page.locator(".practice-heading")).toContainText("2 / 2");
+  await slide(60, 240, 250);
+  await expect(page.locator(".practice-heading")).toContainText("1 / 2");
+  await expect(page.locator(".pick.active")).toHaveCount(1);
+  await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(nav).toBeVisible();
   await click("考试");
