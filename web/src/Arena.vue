@@ -16,8 +16,10 @@ import {
 import { message } from "ant-design-vue";
 import { use, api, opts, type Row } from "./store";
 import { choice, milestones } from "./rules";
+import Race from "./Race.vue";
 import Rich from "./Rich.vue";
 const s = use(),
+  live = ref(false),
   open = ref(false),
   tab = ref("好友 PK"),
   code = ref(""),
@@ -56,6 +58,7 @@ async function refresh() {
   games.value = (await api("arena")).items;
 }
 async function show(name: string) {
+  live.value = false;
   tab.value = name;
   subject.value = s.subject;
   open.value = true;
@@ -194,17 +197,24 @@ async function copy(id: string) {
         </article>
       </div>
     </section>
+    <Race
+      v-else-if="live && open"
+      @back="
+        live = false;
+        refresh();
+      "
+    />
     <div v-else class="stack">
+      <a-button type="primary" size="large" @click="live = true"
+        >实时竞速 · 10 题</a-button
+      >
+      <h3>异步挑战</h3>
       <p>
         随机抽取最多 10
         道客观题，交卷后分享挑战码给一位好友。双方题目相同，答对多者胜，同分比用时。开始即计时。
       </p>
       <a-select v-model:value="subject" :options="opts(s.subjects)" />
-      <a-button
-        type="primary"
-        :disabled="!subject"
-        :loading="busy"
-        @click="play()"
+      <a-button :disabled="!subject" :loading="busy" @click="play()"
         >发起挑战并开始答题</a-button
       >
       <div class="row">
