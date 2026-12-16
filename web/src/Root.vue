@@ -276,7 +276,8 @@ async function auth() {
         <form class="card stack" style="width: min(100%, 440px)" @submit.prevent="correctName">
           <Brand />
           <h2>请修改真实姓名</h2>
-          <p>由于系统检测未使用真实学生信息，您的账号被临时封禁，修改信息后即可恢复账号使用，二次检测发现信息造假将会永久封禁</p>
+          <p v-if="s.me.renameAfterRelease">管理员已解除永久封禁。请修改真实姓名，保存后即可恢复使用。</p>
+          <p v-else>由于系统检测未使用真实学生信息，您的账号被临时封禁，修改信息后即可恢复账号使用，二次检测发现信息造假将会永久封禁</p>
           <small>学号 {{ s.me.studentId }} · 当前姓名 {{ s.me.name }}</small>
           <a-input v-model:value="realName" placeholder="真实姓名" required :maxlength="80" />
           <a-button type="primary" html-type="submit" :loading="busy"

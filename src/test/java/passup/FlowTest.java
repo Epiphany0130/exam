@@ -132,6 +132,15 @@ class FlowTest {
     assertTrue(call(student, "me").yes("permanent"));
     assertThrows(Exception.class, () -> call(student, "bank"));
     call(admin, "releaseNameBlock", "id", uid, "nameBlockCount", 2);
+    var restricted = call(student, "me");
+    assertFalse(restricted.yes("permanent"));
+    assertTrue(restricted.yes("renameAfterRelease"));
+    assertThrows(Exception.class, () -> call(student, "bank"));
+    var fresh = call(new D(), "login", "studentId", me.req("studentId"), "password", "demoPass123");
+    assertThrows(Exception.class, () -> call(fresh, "stats"));
+    assertThrows(Exception.class, () -> call(fresh, "correctName", "name", "林晓"));
+    call(fresh, "correctName", "name", "林小晓");
+    assertFalse(call(student, "me").yes("nameBlocked"));
     call(student, "bank");
     call(admin, "blockNames", "ids", ids);
     assertTrue(call(student, "me").yes("permanent"));

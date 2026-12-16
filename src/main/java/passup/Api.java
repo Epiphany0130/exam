@@ -100,7 +100,8 @@ public class Api {
 
   static D blockStatus(D u) {
     boolean permanent = permanent(u);
-    return new D("nameBlocked", permanent || u.yes("nameBlocked"), "permanent", permanent);
+    return new D("nameBlocked", permanent || u.yes("nameBlocked"), "permanent", permanent,
+      "renameAfterRelease", !permanent && u.yes("nameBlocked") && u.i("releasedBlockCount") > 0);
   }
 
   D user(String token) {
@@ -373,7 +374,7 @@ public class Api {
         return info(u);
       }
       case "me":
-        if (permanent(u) || u.yes("nameBlocked")) return info(u).pick("id studentId name nameBlocked permanent dark");
+        if (permanent(u) || u.yes("nameBlocked")) return info(u).pick("id studentId name nameBlocked permanent renameAfterRelease dark");
         return info(u).add(
           "config",
           config().pick("gift rate contact"),
@@ -456,7 +457,7 @@ public class Api {
         var student = db.get("user", p.req("id"));
         check(!student.yes("admin") && !student.yes("deleted") && permanent(student)
           && student.i("nameBlockCount") == p.i("nameBlockCount"), "封禁状态已变化，请刷新名单");
-        db.save("user", student.add("nameBlocked", false, "releasedBlockCount", student.i("nameBlockCount")));
+        db.save("user", student.add("nameBlocked", true, "releasedBlockCount", student.i("nameBlockCount")));
         return new D();
       }
       case "blockNames": {

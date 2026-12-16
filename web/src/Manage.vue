@@ -231,12 +231,12 @@ async function credit() {
         </div>
         <div>{{ u.balance }} <small>分</small></div>
         <span class="pill" :class="{ warm: u.disabled || u.pending || u.nameBlocked }">{{
-          u.disabled ? "已禁用" : u.pending ? "待激活" : u.permanent ? "永久封禁" : u.nameBlocked ? "临时封禁" : "正常"
+          u.disabled ? "已禁用" : u.pending ? "待激活" : u.permanent ? "永久封禁" : u.renameAfterRelease ? "待改名" : u.nameBlocked ? "临时封禁" : "正常"
         }}</span>
         <div class="row commands">
           <a-button @click="edit(u)">修改</a-button
           >
-          <a-popconfirm v-if="u.permanent && !u.disabled" :title="'确认解除 ' + u.studentId + ' 的永久封禁？'"
+          <a-popconfirm v-if="u.permanent && !u.disabled" :title="'确认解除 ' + u.studentId + ' 的永久封禁？学生须修改真实姓名后才能恢复使用。'"
             ok-text="确认解除" cancel-text="取消" @confirm="release(u)">
             <a-button>解除封禁</a-button>
           </a-popconfirm>
