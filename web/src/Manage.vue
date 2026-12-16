@@ -10,6 +10,10 @@ const s = use(),
   users = ref<Row[]>([]),
   codes = ref<Row[]>([]),
   search = ref(""),
+  selected = ref<string[]>([]),
+  historyOnly = ref(false),
+  confirming = ref(false),
+  blocking = ref(false),
   f = ref<Row>({}),
   visible = ref(false),
   g = ref<Row>({ type: "major" }),
@@ -47,9 +51,24 @@ async function importRoster() {
 }
 const matches = computed(() =>
   users.value.filter(
-    (x) => !x.admin && (x.name + x.studentId).includes(search.value),
+    (x) => !x.admin && (!historyOnly.value || x.nameBlockCount > 0)
+      && (x.name + x.studentId).includes(search.value),
   ),
 );
+const eligible = (u: Row) => !u.admin && !u.pending && !u.disabled && !u.nameBlocked;
+const chosen = computed(() => users.value.filter(u => eligible(u) && selected.value.includes(u.id)));
+async function blockNames() {
+  if (!chosen.value.length || blocking.value) return;
+  blocking.value = true;
+  try {
+    await api("blockNames", { ids: chosen.value.map(u => u.id) });
+    confirming.value = false;
+    selected.value = [];
+    await refresh();
+  } finally {
+    blocking.value = false;
+  }
+}
 async function refresh() {
   const [students, invites] = await Promise.all([api("users"), api("invites")]);
   users.value = students.items;
@@ -164,22 +183,40 @@ async function credit() {
           allow-clear
           v-model:value="search"
           placeholder="搜索姓名或学号"
-          ><template #prefix><Search :size="16" /></template></a-input
-        ><a-button type="primary" @click="edit({})"
+          ><template #prefix><Search :size="16" /></template></a-input>
+        <a-checkbox v-model:checked="historyOnly">有临封记录</a-checkbox>
+        <a-button danger :disabled="!chosen.length" @click="confirming = true">
+          临时封禁{{ chosen.length ? "（" + chosen.length + "）" : "" }}
+        </a-button>
+        <a-button type="primary" @click="edit({})"
           ><Plus :size="16" />新增学生</a-button
         >
       </div>
+      <a-modal v-model:open="confirming" title="确认临时封禁？" ok-text="确认封禁"
+        cancel-text="取消" :confirm-loading="blocking" @ok="blockNames">
+        <p>以下 {{ chosen.length }} 名学生将无法使用学习功能，修改真实姓名后立即恢复。</p>
+        <div style="max-height: 40vh; overflow: auto">
+          <div v-for="u in chosen" :key="u.id" class="line">
+            {{ u.name }} · {{ u.studentId }} <span v-if="u.nameBlockCount" class="pill warm">曾临封 {{ u.nameBlockCount }} 次</span>
+          </div>
+        </div>
+      </a-modal>
       <div class="member-table labels">
         <span>学生 / 学号</span><span>专业与班级</span><span>积分</span
         ><span>状态</span><span>操作</span>
       </div>
       <a-empty v-if="!matches.length" description="暂无匹配学生" />
-      <div class="member-table line" v-for="u in matches">
+      <div class="member-table line" v-for="u in matches" :key="u.id">
         <div class="row">
-          <span class="avatar">{{ u.name?.[0] || "待" }}</span>
+          <a-checkbox :checked="selected.includes(u.id)" :disabled="!eligible(u)"
+            :aria-label="'选择学生 ' + u.studentId"
+            @change="e => selected = e.target.checked ? [...selected, u.id] : selected.filter(id => id !== u.id)" />
           <div>
             <b>{{ u.name || "待设置" }}</b>
             <p>{{ u.studentId }}</p>
+            <small v-if="u.nameBlockCount" class="pill warm" :title="'最近临封：' + when(u.nameBlockedAt)">
+              曾临封 {{ u.nameBlockCount }} 次
+            </small>
           </div>
         </div>
         <div>
@@ -187,8 +224,8 @@ async function credit() {
           <p>{{ s.name(u.group) }}</p>
         </div>
         <div>{{ u.balance }} <small>分</small></div>
-        <span class="pill" :class="{ warm: u.disabled || u.pending }">{{
-          u.disabled ? "已禁用" : u.pending ? "待激活" : "正常"
+        <span class="pill" :class="{ warm: u.disabled || u.pending || u.nameBlocked }">{{
+          u.disabled ? "已禁用" : u.pending ? "待激活" : u.nameBlocked ? "临时封禁" : "正常"
         }}</span>
         <div class="row commands">
           <a-button @click="edit(u)">修改</a-button

@@ -88,6 +88,44 @@ class FlowTest {
   }
 
   @Test
+  void realNameBlockRestrictsExistingAndNewSessionsUntilRenamed() {
+    var me = call(student, "me");
+    String uid = me.req("id");
+    var ids = List.of(uid);
+    assertThrows(Exception.class, () -> call(student, "blockNames", "ids", ids));
+    assertThrows(Exception.class, () -> call(admin, "blockNames", "ids",
+      List.of(uid, call(admin, "me").req("id"))));
+    assertFalse(call(student, "me").yes("nameBlocked"));
+    call(admin, "blockNames", "ids", ids);
+    assertTrue(call(student, "me").yes("nameBlocked"));
+    assertThrows(Exception.class, () -> api.user(student.req("token")));
+    assertThrows(Exception.class, () -> call(admin, "blockNames", "ids", ids));
+    for (String action : List.of("bank", "practice", "stats", "attempts", "ledger", "profile", "news")) {
+      var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+        () -> call(student, action));
+      assertEquals("请先修改真实姓名", error.getReason());
+    }
+    var other = call(new D(), "login", "studentId", me.req("studentId"), "password", "demoPass123");
+    assertTrue(call(other, "me").yes("nameBlocked"));
+    for (String name : List.of("", " 小 林 ", "123")) {
+      assertThrows(Exception.class, () -> call(other, "correctName", "name", name));
+    }
+    call(other, "correctName", "name", "林晓", "admin", true, "group", "fake");
+    var fixed = call(student, "me");
+    assertEquals("林晓", fixed.req("name"));
+    assertEquals(me.req("group"), fixed.req("group"));
+    assertFalse(fixed.yes("admin"));
+    call(other, "bank");
+    assertThrows(Exception.class, () -> call(student, "correctName", "name", "任意"));
+    var row = call(admin, "users").rows("items").stream()
+      .filter(x -> uid.equals(x.s("id"))).findFirst().orElseThrow();
+    assertEquals(1, row.i("nameBlockCount"));
+    assertFalse(row.yes("nameBlocked"));
+    call(admin, "editUser", "id", uid, "disabled", true);
+    assertThrows(Exception.class, () -> call(student, "correctName", "name", "林小晓"));
+  }
+
+  @Test
   void P01() {
     assertEquals(30, call(student, "me").i("balance"));
     assertThrows(Exception.class, () -> call(student, "invite"));

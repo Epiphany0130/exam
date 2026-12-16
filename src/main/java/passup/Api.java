@@ -81,6 +81,8 @@ public class Api {
         check(rates.merge(key, 1, Integer::sum) <= 30, "请稍后重试");
       }
     }
+    // Access checks from open student tabs do not need the global write lock.
+    if (action.equals("access")) return new D("nameBlocked", sessionUser(token).yes("nameBlocked"));
     return transaction.run(token, action, p);
   }
 
@@ -89,6 +91,12 @@ public class Api {
   Api transaction;
 
   D user(String token) {
+    var u = sessionUser(token);
+    check(!u.yes("nameBlocked"), "请先修改真实姓名");
+    return u;
+  }
+
+  private D sessionUser(String token) {
     var session = db.find("session", token);
     check(
       session != null && session.time("until") > System.currentTimeMillis(),
@@ -123,7 +131,7 @@ public class Api {
   D info(D u) {
     return u
       .pick(
-        "id name major group admin disabled balance manualSubmit auto shuffle dark pending"
+        "id name major group admin disabled balance manualSubmit auto shuffle dark pending nameBlocked"
       )
       .add("studentId", number(u));
   }
@@ -327,10 +335,26 @@ public class Api {
         return new D("recovery", reset(u, p));
       }
     }
-    D u = user(token);
+    D u = switch (action) {
+      case "me", "logout", "correctName" -> sessionUser(token);
+      default -> user(token);
+    };
     String uid = u.s("id");
     switch (action) {
+      case "correctName": {
+        check(!u.yes("admin") && u.yes("nameBlocked"), "账号无需修改姓名");
+        check(p.get("name") instanceof String, "请填写真实姓名");
+        String name = p.s("name").strip();
+        String compact = name.replaceAll("[\\p{Z}\\s\\p{Cf}]", "");
+        check(!compact.equalsIgnoreCase(u.s("name").replaceAll("[\\p{Z}\\s\\p{Cf}]", "")),
+          "请填写与原姓名不同的真实姓名");
+        check(name.length() <= 80 && compact.codePoints().anyMatch(Character::isLetter)
+          && !compact.equalsIgnoreCase(number(u)), "请填写真实姓名");
+        db.save("user", u.add("name", name, "nameBlocked", false));
+        return info(u);
+      }
       case "me":
+        if (u.yes("nameBlocked")) return info(u).pick("id studentId name nameBlocked dark");
         return info(u).add(
           "config",
           config().pick("gift rate contact"),
@@ -409,13 +433,28 @@ public class Api {
     ) return reports.run(u, action, p);
     check(u.yes("admin"), "需要管理员权限");
     switch (action) {
+      case "blockNames": {
+        var ids = p.list("ids").stream().distinct().toList();
+        check(!ids.isEmpty(), "请选择学生");
+        var students = ids.stream().map(key -> db.get("user", key)).toList();
+        for (var student : students) {
+          check(!student.yes("admin") && !student.yes("pending") && !student.yes("disabled")
+            && !student.yes("deleted") && !student.yes("nameBlocked"),
+            "仅可临时封禁正常使用中的学生账号，请刷新名单");
+        }
+        for (var student : students) {
+          db.save("user", student.add("nameBlocked", true,
+            "nameBlockCount", student.i("nameBlockCount") + 1, "nameBlockedAt", now));
+        }
+        return new D();
+      }
       case "users":
         return items(
           db
             .all("user")
             .stream()
             .filter(x -> !x.yes("deleted"))
-            .map(this::info)
+            .map(x -> info(x).add("nameBlockCount", x.i("nameBlockCount"), "nameBlockedAt", x.get("nameBlockedAt")))
             .toList()
         );
       case "createUser":

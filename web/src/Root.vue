@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, defineAsyncComponent } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Brand from "./Brand.vue";
 import Desk from "./Desk.vue";
@@ -62,6 +62,33 @@ async function boot() {
   }
 }
 onMounted(boot);
+const realName = ref("");
+async function correctName() {
+  if (busy.value || !realName.value.trim()) return;
+  busy.value = true;
+  try {
+    await api("correctName", { name: realName.value.trim() });
+    location.replace(location.pathname);
+  } finally {
+    busy.value = false;
+  }
+}
+async function signOut() {
+  await api("logout");
+  localStorage.removeItem("passup");
+  location.replace(location.pathname);
+}
+async function checkAccess() {
+  if (document.hidden || !s.me.id || s.me.admin || busy.value) return;
+  const status = await api("access").catch(() => null);
+  if (status && status.nameBlocked !== !!s.me.nameBlocked) location.reload();
+}
+const accessTimer = window.setInterval(checkAccess, 15000);
+document.addEventListener("visibilitychange", checkAccess);
+onUnmounted(() => {
+  clearInterval(accessTimer);
+  document.removeEventListener("visibilitychange", checkAccess);
+});
 watch(page, () => window.scrollTo(0, 0));
 const onboarding = computed(() => mode.value === "首次设置");
 const registering = computed(() => onboarding.value || mode.value === "注册");
@@ -233,6 +260,18 @@ async function auth() {
             </div>
           </form>
         </div>
+      </div>
+      <div v-else-if="s.me.nameBlocked" class="center">
+        <form class="card stack" style="width: min(100%, 440px)" @submit.prevent="correctName">
+          <Brand />
+          <h2>请修改真实姓名</h2>
+          <p>由于系统检测未使用真实学生信息，您的账号被临时封禁，修改信息后即可恢复账号使用，二次检测发现信息造假将会永久封禁</p>
+          <small>学号 {{ s.me.studentId }} · 当前姓名 {{ s.me.name }}</small>
+          <a-input v-model:value="realName" placeholder="真实姓名" required :maxlength="80" />
+          <a-button type="primary" html-type="submit" :loading="busy"
+            :disabled="!realName.trim() || realName.trim() === s.me.name">保存并恢复使用</a-button>
+          <a-button type="text" @click="signOut">退出登录</a-button>
+        </form>
       </div>
       <template v-else>
         <header class="appbar">

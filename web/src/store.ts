@@ -24,6 +24,7 @@ export async function api(action: string, data: any = {}): Promise<Row> {
     return body;
   } catch (e: any) {
     message.error(e.message);
+    if (e.message === "请先修改真实姓名") location.reload();
     if (e.message === "请重新登录") {
       localStorage.removeItem("passup");
       location.reload();
@@ -72,6 +73,7 @@ export const use = defineStore("passup", {
       this.groups = (await api("groups")).items;
       if (!localStorage.passup) return;
       this.me = await api("me");
+      if (this.me.nameBlocked) return;
       this.bank = await api("bank");
       if (!this.subjects.some((c) => c.id === this.subject))
         this.subject = this.bank.lastSubject || this.subjects[0]?.id || "";
