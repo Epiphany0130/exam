@@ -57,6 +57,11 @@ const matches = computed(() =>
 );
 const eligible = (u: Row) => !u.admin && !u.pending && !u.disabled && !u.nameBlocked;
 const chosen = computed(() => users.value.filter(u => eligible(u) && selected.value.includes(u.id)));
+const repeatCount = computed(() => chosen.value.filter(u => u.nameBlockCount > 0).length);
+async function release(u: Row) {
+  await api("releaseNameBlock", { id: u.id, nameBlockCount: u.nameBlockCount });
+  await refresh();
+}
 async function blockNames() {
   if (!chosen.value.length || blocking.value) return;
   blocking.value = true;
@@ -184,20 +189,21 @@ async function credit() {
           v-model:value="search"
           placeholder="搜索姓名或学号"
           ><template #prefix><Search :size="16" /></template></a-input>
-        <a-checkbox v-model:checked="historyOnly">有临封记录</a-checkbox>
+        <a-checkbox v-model:checked="historyOnly">有封禁记录</a-checkbox>
         <a-button danger :disabled="!chosen.length" @click="confirming = true">
-          临时封禁{{ chosen.length ? "（" + chosen.length + "）" : "" }}
+          {{ repeatCount ? (repeatCount === chosen.length ? "永久封禁" : "批量封禁") : "临时封禁" }}{{ chosen.length ? "（" + chosen.length + "）" : "" }}
         </a-button>
         <a-button type="primary" @click="edit({})"
           ><Plus :size="16" />新增学生</a-button
         >
       </div>
-      <a-modal v-model:open="confirming" title="确认临时封禁？" ok-text="确认封禁"
+      <a-modal v-model:open="confirming" title="确认封禁以下学生？" ok-text="确认封禁"
         cancel-text="取消" :confirm-loading="blocking" @ok="blockNames">
-        <p>以下 {{ chosen.length }} 名学生将无法使用学习功能，修改真实姓名后立即恢复。</p>
+        <p v-if="chosen.length > repeatCount">{{ chosen.length - repeatCount }} 名学生首次临时封禁，修改真实姓名后恢复。</p>
+        <p v-if="repeatCount"><b>{{ repeatCount }} 名学生将被永久封禁，改名无法恢复，仅管理员可解除。</b></p>
         <div style="max-height: 40vh; overflow: auto">
           <div v-for="u in chosen" :key="u.id" class="line">
-            {{ u.name }} · {{ u.studentId }} <span v-if="u.nameBlockCount" class="pill warm">曾临封 {{ u.nameBlockCount }} 次</span>
+            {{ u.name }} · {{ u.studentId }} <span class="pill warm">{{ u.nameBlockCount ? "永久封禁" : "临时封禁" }}</span>
           </div>
         </div>
       </a-modal>
@@ -214,8 +220,8 @@ async function credit() {
           <div>
             <b>{{ u.name || "待设置" }}</b>
             <p>{{ u.studentId }}</p>
-            <small v-if="u.nameBlockCount" class="pill warm" :title="'最近临封：' + when(u.nameBlockedAt)">
-              曾临封 {{ u.nameBlockCount }} 次
+            <small v-if="u.nameBlockCount" class="pill warm" :title="'最近封禁：' + when(u.nameBlockedAt)">
+              曾封禁 {{ u.nameBlockCount }} 次
             </small>
           </div>
         </div>
@@ -225,11 +231,16 @@ async function credit() {
         </div>
         <div>{{ u.balance }} <small>分</small></div>
         <span class="pill" :class="{ warm: u.disabled || u.pending || u.nameBlocked }">{{
-          u.disabled ? "已禁用" : u.pending ? "待激活" : u.nameBlocked ? "临时封禁" : "正常"
+          u.disabled ? "已禁用" : u.pending ? "待激活" : u.permanent ? "永久封禁" : u.nameBlocked ? "临时封禁" : "正常"
         }}</span>
         <div class="row commands">
           <a-button @click="edit(u)">修改</a-button
-          ><a-button @click="toggle(u, { disabled: !u.disabled })">{{
+          >
+          <a-popconfirm v-if="u.permanent && !u.disabled" :title="'确认解除 ' + u.studentId + ' 的永久封禁？'"
+            ok-text="确认解除" cancel-text="取消" @confirm="release(u)">
+            <a-button>解除封禁</a-button>
+          </a-popconfirm>
+          <a-button v-else @click="toggle(u, { disabled: !u.disabled })">{{
             u.disabled ? "恢复" : "禁用"
           }}</a-button
           ><a-popconfirm

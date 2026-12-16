@@ -24,7 +24,7 @@ export async function api(action: string, data: any = {}): Promise<Row> {
     return body;
   } catch (e: any) {
     message.error(e.message);
-    if (e.message === "请先修改真实姓名") location.reload();
+    if (e.message === "请先修改真实姓名" || e.message.includes("您的账号已被永久封禁")) location.reload();
     if (e.message === "请重新登录") {
       localStorage.removeItem("passup");
       location.reload();

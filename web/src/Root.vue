@@ -81,7 +81,7 @@ async function signOut() {
 async function checkAccess() {
   if (document.hidden || !s.me.id || s.me.admin || busy.value) return;
   const status = await api("access").catch(() => null);
-  if (status && status.nameBlocked !== !!s.me.nameBlocked) location.reload();
+  if (status && (status.nameBlocked !== !!s.me.nameBlocked || status.permanent !== !!s.me.permanent)) location.reload();
 }
 const accessTimer = window.setInterval(checkAccess, 15000);
 document.addEventListener("visibilitychange", checkAccess);
@@ -123,7 +123,8 @@ async function auth() {
             ? "register"
             : "recover",
       f.value,
-    );
+    ).catch(() => null);
+    if (!r) return;
     if (r.setupToken) {
       f.value = { studentId: r.studentId, setupToken: r.setupToken };
       mode.value = "首次设置";
@@ -202,6 +203,7 @@ async function auth() {
             />
             <template v-if="registering">
               <a-input required v-model:value="f.name" placeholder="真实姓名" />
+              <small v-if="onboarding">若名单已登记姓名，请填写与名单一致的真实姓名。</small>
               <a-select
                 v-model:value="f.major"
                 placeholder="专业"
@@ -260,6 +262,15 @@ async function auth() {
             </div>
           </form>
         </div>
+      </div>
+      <div v-else-if="s.me.permanent" class="center">
+        <section class="card stack" style="width: min(100%, 440px)">
+          <Brand />
+          <h2>账号已永久封禁</h2>
+          <p>由于您多次违反平台规定，您的账号已被永久封禁，如需解除请联系管理员</p>
+          <small>学号 {{ s.me.studentId }}</small>
+          <a-button @click="signOut">退出登录</a-button>
+        </section>
       </div>
       <div v-else-if="s.me.nameBlocked" class="center">
         <form class="card stack" style="width: min(100%, 440px)" @submit.prevent="correctName">

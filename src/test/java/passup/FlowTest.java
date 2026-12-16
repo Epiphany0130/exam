@@ -121,6 +121,21 @@ class FlowTest {
       .filter(x -> uid.equals(x.s("id"))).findFirst().orElseThrow();
     assertEquals(1, row.i("nameBlockCount"));
     assertFalse(row.yes("nameBlocked"));
+    call(admin, "blockNames", "ids", ids);
+    assertTrue(call(student, "me").yes("permanent"));
+    var again = call(new D(), "login", "studentId", me.req("studentId"), "password", "demoPass123");
+    assertTrue(call(again, "me").yes("permanent"));
+    assertThrows(Exception.class, () -> call(again, "correctName", "name", "李明"));
+    assertThrows(Exception.class, () -> call(again, "releaseNameBlock", "id", uid, "nameBlockCount", 2));
+    // Simulate a second rename accepted by the previous version.
+    db.save("user", db.get("user", uid).add("nameBlocked", false));
+    assertTrue(call(student, "me").yes("permanent"));
+    assertThrows(Exception.class, () -> call(student, "bank"));
+    call(admin, "releaseNameBlock", "id", uid, "nameBlockCount", 2);
+    call(student, "bank");
+    call(admin, "blockNames", "ids", ids);
+    assertTrue(call(student, "me").yes("permanent"));
+    assertThrows(Exception.class, () -> call(admin, "releaseNameBlock", "id", uid, "nameBlockCount", 2));
     call(admin, "editUser", "id", uid, "disabled", true);
     assertThrows(Exception.class, () -> call(student, "correctName", "name", "林小晓"));
   }
@@ -739,6 +754,25 @@ class FlowTest {
     assertThrows(Exception.class, () -> call(admin, "resume", "id", r.s("id")));
     call(student, "answer", "id", r.s("id"), "index", 0, "right", false);
     assertEquals(1, call(student, "bank").list("wrong").size());
+  }
+
+  @Test
+  void rosterNameMustMatchBeforeActivation() {
+    String no = "008891";
+    call(admin, "importRoster", "rows", List.of(new D("studentId", no, "name", "王明")));
+    var ticket = call(new D(), "login", "studentId", no, "password", no);
+    assertFalse(ticket.containsKey("name"));
+    var form = call(student, "me").pick("major group").add(
+      "studentId", no, "setupToken", ticket.req("setupToken"), "password", "student888",
+      "email", "wang@example.com", "name", "昵称");
+    var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+      () -> api.run("", "activate", form));
+    assertTrue(failure.getReason().contains("姓名与导入名单不一致"));
+    assertFalse(failure.getReason().contains("王明"));
+    assertTrue(api.account(form).yes("pending"));
+    assertEquals(0, api.account(form).i("balance"));
+    var activated = api.run("", "activate", form.add("name", "王明"));
+    assertEquals("王明", call(activated, "me").req("name"));
   }
 
   @Test

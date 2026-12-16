@@ -82,7 +82,7 @@ public class Api {
       }
     }
     // Access checks from open student tabs do not need the global write lock.
-    if (action.equals("access")) return new D("nameBlocked", sessionUser(token).yes("nameBlocked"));
+    if (action.equals("access")) return blockStatus(sessionUser(token));
     return transaction.run(token, action, p);
   }
 
@@ -90,8 +90,22 @@ public class Api {
   @Autowired
   Api transaction;
 
+  static final String PERMANENT_NOTICE =
+    "由于您多次违反平台规定，您的账号已被永久封禁，如需解除请联系管理员";
+
+  // Older clients allowed a second rename. The count survives that rename.
+  static boolean permanent(D u) {
+    return u.i("nameBlockCount") >= 2 && u.i("nameBlockCount") > u.i("releasedBlockCount");
+  }
+
+  static D blockStatus(D u) {
+    boolean permanent = permanent(u);
+    return new D("nameBlocked", permanent || u.yes("nameBlocked"), "permanent", permanent);
+  }
+
   D user(String token) {
     var u = sessionUser(token);
+    check(!permanent(u), PERMANENT_NOTICE);
     check(!u.yes("nameBlocked"), "请先修改真实姓名");
     return u;
   }
@@ -129,11 +143,13 @@ public class Api {
   }
 
   D info(D u) {
-    return u
+    var result = u
       .pick(
-        "id name major group admin disabled balance manualSubmit auto shuffle dark pending nameBlocked"
+        "id name major group admin disabled balance manualSubmit auto shuffle dark pending"
       )
       .add("studentId", number(u));
+    result.putAll(blockStatus(u));
+    return result;
   }
 
   D config() {
@@ -203,6 +219,8 @@ public class Api {
     }
     organization(p);
     if (pending != null) {
+      check(pending.s("name").isEmpty() || pending.s("name").equals(p.s("name")),
+        "姓名与导入名单不一致，请核对学号和真实姓名，或联系管理员");
       for (String field : List.of("major", "group"))
         check(pending.s(field).isEmpty() || pending.s(field).equals(p.s(field)), "请选择名单中登记的专业和班级");
     }
@@ -342,6 +360,7 @@ public class Api {
     String uid = u.s("id");
     switch (action) {
       case "correctName": {
+        check(!permanent(u), PERMANENT_NOTICE);
         check(!u.yes("admin") && u.yes("nameBlocked"), "账号无需修改姓名");
         check(p.get("name") instanceof String, "请填写真实姓名");
         String name = p.s("name").strip();
@@ -354,7 +373,7 @@ public class Api {
         return info(u);
       }
       case "me":
-        if (u.yes("nameBlocked")) return info(u).pick("id studentId name nameBlocked dark");
+        if (permanent(u) || u.yes("nameBlocked")) return info(u).pick("id studentId name nameBlocked permanent dark");
         return info(u).add(
           "config",
           config().pick("gift rate contact"),
@@ -433,14 +452,21 @@ public class Api {
     ) return reports.run(u, action, p);
     check(u.yes("admin"), "需要管理员权限");
     switch (action) {
+      case "releaseNameBlock": {
+        var student = db.get("user", p.req("id"));
+        check(!student.yes("admin") && !student.yes("deleted") && permanent(student)
+          && student.i("nameBlockCount") == p.i("nameBlockCount"), "封禁状态已变化，请刷新名单");
+        db.save("user", student.add("nameBlocked", false, "releasedBlockCount", student.i("nameBlockCount")));
+        return new D();
+      }
       case "blockNames": {
         var ids = p.list("ids").stream().distinct().toList();
         check(!ids.isEmpty(), "请选择学生");
         var students = ids.stream().map(key -> db.get("user", key)).toList();
         for (var student : students) {
           check(!student.yes("admin") && !student.yes("pending") && !student.yes("disabled")
-            && !student.yes("deleted") && !student.yes("nameBlocked"),
-            "仅可临时封禁正常使用中的学生账号，请刷新名单");
+            && !student.yes("deleted") && !student.yes("nameBlocked") && !permanent(student),
+            "仅可封禁正常使用中的学生账号，请刷新名单");
         }
         for (var student : students) {
           db.save("user", student.add("nameBlocked", true,

@@ -355,6 +355,8 @@ test("admin setup, student registration, practice and exam", async ({
       page.locator("main").getByText(heading, { exact: true }),
     ).toBeVisible();
     if (tab === "题库") {
+      await page.locator(".filters .ant-select").first().click();
+      await page.locator(".ant-select-item-option").filter({ hasText: "信息系统分析与设计" }).click();
       const field = page.getByPlaceholder("搜索题干");
       await expect(page.getByText("一加一等于几？")).toBeVisible();
       await field.fill("不存在的关键字");
@@ -431,7 +433,7 @@ test("admin setup, student registration, practice and exam", async ({
     page.getByPlaceholder("真实姓名", { exact: true }),
   ).toBeVisible();
   await fill("设置新密码", "changed123");
-  await fill("真实姓名", "王同学");
+  await fill("真实姓名", "昵称");
   for (const [index, name] of ["软件工程", "一班"].entries()) {
     await page.locator(".ant-select").nth(index).click();
     await click(name);
@@ -442,6 +444,9 @@ test("admin setup, student registration, practice and exam", async ({
     page.getByPlaceholder("预留邮箱", { exact: true }),
   ).toBeFocused();
   await fill("预留邮箱", "wang@example.com");
+  await click("完成设置");
+  await expect(page.getByText(/姓名与导入名单不一致/)).toBeVisible();
+  await fill("真实姓名", "王同学");
   await click("完成设置");
   await expect(
     page.getByText("忘记密码时，可用恢复码重置密码。"),
