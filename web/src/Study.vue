@@ -276,7 +276,32 @@ async function exit() {
   await s.refresh();
   if (f.value.list && !totalFor(f.value.list)) f.value.list = "";
 }
-onUnmounted(() => clearTimeout(timer));
+function practiceKey(event: KeyboardEvent) {
+  const round = r.value;
+  if (!round || compact.value || event.defaultPrevented || event.isComposing ||
+      event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || event.target.closest("input, textarea, select, [role=textbox]"))) return;
+  if (document.querySelector(".ant-modal-wrap:not([style*='display: none']), .ant-drawer-open")) return;
+
+  const tab = event.key === "Tab";
+  if (!tab && (event.shiftKey || !/^[1-4]$/.test(event.key))) return;
+  event.preventDefault();
+  if (event.repeat || busy.value || settling.value) return;
+  if (tab) {
+    const index = round.index + (event.shiftKey ? -1 : 1);
+    if (index >= 0 && index < round.questions.length) go(index);
+    return;
+  }
+  // Use display order even when the options are shuffled.
+  const options = deck.value?.querySelectorAll<HTMLButtonElement>(".practice-card:not(.preview) .pick");
+  options?.[Number(event.key) - 1]?.click();
+}
+window.addEventListener("keydown", practiceKey);
+onUnmounted(() => {
+  window.removeEventListener("keydown", practiceKey);
+  clearTimeout(timer);
+});
 </script>
 <template>
   <div v-if="!r" class="study-home">

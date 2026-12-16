@@ -194,6 +194,16 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(sheet).toBeHidden();
   const submit = controls.getByRole("button", { name: /^提\s*交$/ });
   await expect(submit).toBeDisabled();
+  await page.setViewportSize({ width: 1184, height: 800 });
+  await expect(controls).toHaveCSS("position", /^(?!fixed).+/);
+  await page.keyboard.press("2");
+  await expect(page.locator(".pick.active b")).toHaveText("B");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".practice-heading")).toContainText("2 / 2");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator(".practice-heading")).toContainText("1 / 2");
+  await expect(page.locator(".pick.active b")).toHaveText("B");
+  await page.setViewportSize({ width: 360, height: 800 });
   await click("三");
   await expect(submit).toBeEnabled();
   await expect(page.getByText("参考答案")).toHaveCount(0);
