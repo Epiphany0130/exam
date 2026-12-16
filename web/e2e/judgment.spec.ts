@@ -49,6 +49,11 @@ test("背题按判断题标准答案筛选，切换范围后恢复进度", async
   if (process.env.PASSUP_VISUAL) await page.screenshot({ path: "test-results/judgment.png" });
   await page.setViewportSize({ width: 1200, height: 800 });
   await expect(page.locator(".answer-sheet button")).toHaveCount(1);
+  if (process.env.PASSUP_VISUAL) await page.screenshot({ path: "test-results/judgment-desktop.png" });
+  const bar = await filter.boundingBox();
+  const body = await page.locator(".practice-body").boundingBox();
+  expect(bar!.height).toBeLessThanOrEqual(32);
+  expect(body!.y - (bar!.y + bar!.height)).toBeLessThanOrEqual(8);
   await filter.getByText("只看正确").click();
   await expect(heading).toContainText("2 / 2");
   await expect(page.locator(".answer-sheet button")).toHaveCount(2);

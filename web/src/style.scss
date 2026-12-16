@@ -1485,6 +1485,13 @@ img {
     > .card:first-child {
       grid-template-rows: auto auto minmax(0, 1fr) auto;
       gap: 6px;
+      &:has(> .judgment-filter) {
+        grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+        > .ant-progress {
+          line-height: 0;
+          margin: 0;
+        }
+      }
     }
     .practice-body,
     .answer-sheet {

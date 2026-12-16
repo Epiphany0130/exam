@@ -30,8 +30,12 @@ const options = [
   font-size: 13px;
 }
 .judgment-filter :deep(.ant-segmented-item-label) {
+  min-height: 0;
   padding-inline: 2px;
   font-size: 13px;
-  line-height: 32px;
+  line-height: 26px;
+  @media (max-width: 760px) {
+    line-height: 32px;
+  }
 }
 </style>
