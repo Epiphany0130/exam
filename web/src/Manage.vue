@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import QuickCredit from "./QuickCredit.vue";
 import { Plus, Search, FileInput } from "lucide-vue-next";
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, onMounted, watch } from "vue";
 import { use, api, when, opts, type Row } from "./store";
 const rosterUrl = import.meta.env.BASE_URL + "roster.csv";
 const batchCredit = ref(false);
@@ -10,6 +10,9 @@ const s = use(),
   users = ref<Row[]>([]),
   codes = ref<Row[]>([]),
   search = ref(""),
+  major = ref<string>(),
+  groupFilter = ref<string>(),
+  status = ref<string>(),
   selected = ref<string[]>([]),
   historyOnly = ref(false),
   confirming = ref(false),
@@ -49,14 +52,43 @@ async function importRoster() {
     uploading.value = false;
   }
 }
-const matches = computed(() =>
-  users.value.filter(
-    (x) => !x.admin && (!historyOnly.value || x.nameBlockCount > 0)
-      && (x.name + x.studentId).includes(search.value),
-  ),
-);
+const statuses = ["正常", "待激活", "临时封禁", "永久封禁", "待改名", "已禁用"];
+function studentStatus(u: Row) {
+  if (u.disabled) return "已禁用";
+  if (u.pending) return "待激活";
+  if (u.permanent) return "永久封禁";
+  if (u.renameAfterRelease) return "待改名";
+  return u.nameBlocked ? "临时封禁" : "正常";
+}
+const unassigned = { value: "none", label: "未分配" };
+const majors = computed(() => [...opts(s.groups.filter(x => x.type === "major")), unassigned]);
+const classes = computed(() => [
+  ...s.groups.filter(x => x.type === "class" && (!major.value || x.parent === major.value))
+    .map(x => ({ value: x.id, label: major.value ? x.name : s.name(x.parent) + " · " + x.name })),
+  unassigned,
+]);
+const students = computed(() => users.value.filter(u => !u.admin));
+const matches = computed(() => {
+  const term = search.value.trim().toLowerCase();
+  return students.value.filter(u =>
+    (!major.value || (u.major || "none") === major.value) &&
+    (!groupFilter.value || (u.group || "none") === groupFilter.value) &&
+    (!status.value || studentStatus(u) === status.value) &&
+    (!historyOnly.value || u.nameBlockCount > 0) &&
+    [u.name, u.studentId].some(value => (value || "").toLowerCase().includes(term)),
+  );
+});
+function resetFilters() {
+  major.value = groupFilter.value = status.value = undefined;
+  search.value = "";
+  historyOnly.value = false;
+}
+watch(matches, rows => {
+  const visibleIds = new Set(rows.filter(eligible).map(u => u.id));
+  selected.value = selected.value.filter(id => visibleIds.has(id));
+});
 const eligible = (u: Row) => !u.admin && !u.pending && !u.disabled && !u.nameBlocked;
-const chosen = computed(() => users.value.filter(u => eligible(u) && selected.value.includes(u.id)));
+const chosen = computed(() => matches.value.filter(u => eligible(u) && selected.value.includes(u.id)));
 const repeatCount = computed(() => chosen.value.filter(u => u.nameBlockCount > 0).length);
 async function release(u: Row) {
   await api("releaseNameBlock", { id: u.id, nameBlockCount: u.nameBlockCount });
@@ -184,18 +216,27 @@ async function credit() {
     <div v-if="tab === '用户'" class="card">
       <div class="row between">
         <a-input
-          class="grow find"
+          class="grow find member-search"
           allow-clear
           v-model:value="search"
           placeholder="搜索姓名或学号"
           ><template #prefix><Search :size="16" /></template></a-input>
-        <a-checkbox v-model:checked="historyOnly">有封禁记录</a-checkbox>
+        <small>显示 {{ matches.length }} / {{ students.length }} 人</small>
         <a-button danger :disabled="!chosen.length" @click="confirming = true">
           {{ repeatCount ? (repeatCount === chosen.length ? "永久封禁" : "批量封禁") : "临时封禁" }}{{ chosen.length ? "（" + chosen.length + "）" : "" }}
         </a-button>
         <a-button type="primary" @click="edit({})"
           ><Plus :size="16" />新增学生</a-button
         >
+      </div>
+      <div class="member-filters">
+        <a-select v-model:value="major" placeholder="全部专业" allow-clear show-search
+          option-filter-prop="label" :options="majors" @change="groupFilter = undefined" />
+        <a-select v-model:value="groupFilter" placeholder="全部班级" allow-clear show-search
+          option-filter-prop="label" :options="classes" />
+        <a-select v-model:value="status" placeholder="全部状态" allow-clear :options="opts(statuses)" />
+        <a-checkbox v-model:checked="historyOnly">有封禁记录</a-checkbox>
+        <a-button type="link" @click="resetFilters">重置筛选</a-button>
       </div>
       <a-modal v-model:open="confirming" title="确认封禁以下学生？" ok-text="确认封禁"
         cancel-text="取消" :confirm-loading="blocking" @ok="blockNames">
@@ -231,7 +272,7 @@ async function credit() {
         </div>
         <div>{{ u.balance }} <small>分</small></div>
         <span class="pill" :class="{ warm: u.disabled || u.pending || u.nameBlocked }">{{
-          u.disabled ? "已禁用" : u.pending ? "待激活" : u.permanent ? "永久封禁" : u.renameAfterRelease ? "待改名" : u.nameBlocked ? "临时封禁" : "正常"
+          studentStatus(u)
         }}</span>
         <div class="row commands">
           <a-button @click="edit(u)">修改</a-button
@@ -382,3 +423,18 @@ async function credit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.member-filters {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
+  gap: 10px;
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  .member-search { flex-basis: 100%; max-width: none; }
+  .member-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .member-filters .ant-btn { justify-self: start; padding-inline: 0; }
+}
+</style>

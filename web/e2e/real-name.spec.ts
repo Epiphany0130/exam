@@ -26,6 +26,22 @@ test("管理员批量临封，学生修改姓名后恢复并保留历史", async
   await page.goto("/#/manage");
   await page.getByPlaceholder("搜索姓名或学号").fill("name00");
   await expect(page.locator(".member-table.line")).toHaveCount(2);
+  const rows = page.locator(".member-table.line");
+  async function filter(index: number, label: string) {
+    await page.locator(".member-filters .ant-select").nth(index).click();
+    await page.locator(".ant-select-item-option:visible").filter({ hasText: label }).click();
+  }
+  await filter(0, "实名专业");
+  await filter(1, "实名班");
+  await filter(2, "正常");
+  await expect(rows).toHaveCount(2);
+  await rows.first().locator(".ant-checkbox-wrapper").click();
+  await filter(2, "待激活");
+  await expect(rows).toHaveCount(0);
+  await page.getByText("重置筛选").click();
+  await page.getByPlaceholder("搜索姓名或学号").fill("NAME00");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.locator("input:checked")).toHaveCount(0);
   for (const row of await page.locator(".member-table.line").all()) {
     await row.locator(".ant-checkbox-wrapper").click();
   }
