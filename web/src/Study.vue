@@ -2,7 +2,8 @@
 import Countdown from "./Countdown.vue";
 import Arena from "./Arena.vue";
 import AnswerSheet from "./AnswerSheet.vue";
-import { ref, computed, nextTick, onUnmounted } from "vue";
+import JudgmentFilter from "./JudgmentFilter.vue";
+import { ref, computed, nextTick, onUnmounted, watch } from "vue";
 import { use, api, opts, types, levels, type Row } from "./store";
 import Question from "./Question.vue";
 import { useRouter } from "vue-router";
@@ -64,8 +65,21 @@ function savedFilters(id: string): Row {
 }
 const continuing = computed(() => {
   const saved = s.bank.practiceSettings?.[s.subject];
-  return saved && ["mode", "chapter", "tag", "type", "level", "list"].every(
+  return saved && ["mode", "chapter", "tag", "type", "level", "list", "judgmentAnswer"].every(
     key => (saved[key] || "") === (f.value[key] || ""),
+  );
+});
+const canFilterJudgments = computed(() =>
+  f.value.mode === "背题" && (!f.value.type || f.value.type === "判断"),
+);
+watch(canFilterJudgments, (allowed) => {
+  if (!allowed) delete f.value.judgmentAnswer;
+});
+const hasJudgments = computed(() => {
+  if (!canFilterJudgments.value) return false;
+  if (f.value.judgmentAnswer) return true;
+  return (r.value?.questions ?? s.bank.questions).some(
+    (item: Row) => item.subject === s.subject && item.type === "判断",
   );
 });
 function choose(id) {
@@ -95,7 +109,9 @@ const caption = computed(() =>
     f.value.list ? scopeNames[scopeKeys.indexOf(f.value.list)] : "",
     f.value.chapter ? s.name(f.value.chapter) : "",
     f.value.tag ? s.name(f.value.tag) : "",
-    f.value.type,
+    f.value.judgmentAnswer
+      ? "判断题 · " + (f.value.judgmentAnswer === "A" ? "只看正确" : "只看错误")
+      : f.value.type,
     f.value.level,
   ]
     .filter(Boolean)
@@ -160,7 +176,7 @@ function startSwipe(e: TouchEvent) {
   if (swipe) cancelSwipe();
   if (!compact.value || busy.value || settling.value || sheetOpen.value || e.touches.length !== 1) return;
   const target = e.target as HTMLElement;
-  if (target.closest("textarea,input,select,a,[contenteditable],.practice-heading")) return;
+  if (target.closest("textarea,input,select,a,[contenteditable],.practice-heading,.judgment-filter")) return;
   for (let el: HTMLElement | null = target; el && el !== e.currentTarget; el = el.parentElement) {
     if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
   }
@@ -223,9 +239,23 @@ function set(x) {
   val.value = q.value.value ?? drafts.get(q.value.id) ?? "";
   window.scrollTo(0, 0);
 }
-async function open(restart = false) {
-  drafts.clear();
-  set(await api("practice", { ...f.value, subject: s.subject, restart }));
+async function open(restart = false, judgmentAnswer = f.value.judgmentAnswer) {
+  if (busy.value || settling.value) return;
+  const round = r.value;
+  const subject = s.subject;
+  busy.value = true;
+  try {
+    const filters = { ...f.value, judgmentAnswer };
+    const next = await api("practice", { ...filters, subject, restart });
+    if (r.value !== round || s.subject !== subject) return;
+    drafts.clear();
+    f.value = filters;
+    set(next);
+  } catch {
+    // The API displays the error. Keep the current round when no questions match.
+  } finally {
+    busy.value = false;
+  }
 }
 async function go(index: number, motion?: Promise<unknown>) {
   sheetOpen.value = false;
@@ -488,6 +518,11 @@ onUnmounted(() => {
             :options="opts(levels)"
           />
         </div>
+        <JudgmentFilter
+          v-if="hasJudgments"
+          :value="f.judgmentAnswer"
+          @change="f.judgmentAnswer = $event"
+        />
         <div class="row">
           <a-popconfirm
             title="重开本轮练习？"
@@ -529,7 +564,14 @@ onUnmounted(() => {
         :stroke-color="compact ? 'var(--green)' : undefined"
         :trail-color="compact ? 'var(--line)' : undefined"
         :stroke-width="compact ? 3 : 5"
-      /><Question
+      />
+      <JudgmentFilter
+        v-if="hasJudgments"
+        :value="f.judgmentAnswer"
+        :disabled="busy || settling"
+        @change="open(false, $event)"
+      />
+      <Question
         practice
         class="practice-body"
         :q="r.questions[index]"

@@ -548,6 +548,36 @@ class FlowTest {
   }
 
   @Test
+  void memorizeJudgmentsByAnswerWithSeparatePositions() {
+    String sub = subject();
+    question(sub, "单选");
+    question(sub, "判断");
+    question(sub, "判断");
+    var incorrect = question(sub, "判断");
+    db.save("question", incorrect.add("answer", "B"));
+    var args = new D("subject", sub, "mode", "背题");
+    var all = api.run(student.req("token"), "practice", args);
+    assertEquals(4, all.rows("questions").size());
+    var yes = api.run(student.req("token"), "practice", args.add("judgmentAnswer", "A"));
+    assertEquals(2, yes.rows("questions").size());
+    for (var q : yes.rows("questions")) {
+      assertEquals("判断", q.s("type"));
+      assertEquals("A", q.s("answer"));
+    }
+    call(student, "position", "id", yes.req("id"), "index", 1);
+    var no = api.run(student.req("token"), "practice", args.add("judgmentAnswer", "B"));
+    assertEquals(List.of(incorrect.req("id")), no.rows("questions").stream().map(q -> q.req("id")).toList());
+    assertEquals(args, parse(encode(call(student, "bank").get("practiceSettings"))).get(sub));
+    var resumed = api.run(student.req("token"), "practice", args.add("judgmentAnswer", "A"));
+    assertEquals(yes.req("id"), resumed.req("id"));
+    assertEquals(1, resumed.i("index"));
+    assertEquals(all.req("id"), api.run(student.req("token"), "practice", args.add("judgmentAnswer", "")).req("id"));
+    var drill = call(student, "practice", "subject", sub, "mode", "顺序", "type", "判断", "judgmentAnswer", "B");
+    assertEquals(3, drill.rows("questions").size());
+    assertTrue(drill.rows("questions").stream().noneMatch(q -> q.containsKey("answer")));
+  }
+
+  @Test
   void oldRoundsShowNewExplanationsOnlyWhenAnswersAreVisible() {
     String sub = subject();
     D q = question(sub, "单选");

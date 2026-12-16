@@ -196,6 +196,12 @@ class Study {
   static D practiceScope(D input) {
     var scope = input.pick("mode subject chapter tag type level list");
     scope.values().removeIf(v -> v == null || v.toString().isBlank());
+    if (scope.s("mode").equals("背题") && !input.s("judgmentAnswer").isEmpty()) {
+      String answer = input.s("judgmentAnswer");
+      check(Set.of("A", "B").contains(answer) &&
+        (scope.s("type").isEmpty() || scope.s("type").equals("判断")), "判断题筛选条件无效");
+      scope.put("judgmentAnswer", answer);
+    }
     return scope;
   }
 
@@ -346,10 +352,18 @@ class Study {
         String mode = p.req("mode");
         var filter = practiceScope(p);
         String scope = encode(filter);
-        List<D> qs = pool(p);
+        List<D> qs = pool(filter);
+        String judgmentAnswer = filter.s("judgmentAnswer");
+        if (!judgmentAnswer.isEmpty()) {
+          qs.removeIf(q -> !q.s("type").equals("判断") || !q.s("answer").equals(judgmentAnswer));
+        }
         if (!p.s("list").isEmpty()) {
           var keys = marked(uid, p.s("list"), qs.stream().map(q -> q.s("id")).collect(Collectors.toSet()));
           qs.removeIf(q -> !keys.contains(q.s("id")));
+        }
+        if (!judgmentAnswer.isEmpty()) {
+          String label = judgmentAnswer.equals("A") ? "正确" : "错误";
+          check(!qs.isEmpty(), "当前范围内暂无答案为“" + label + "”的判断题");
         }
         check(!qs.isEmpty(), "暂无题目，请调整筛选范围");
         var eligible = qs.stream().map(q -> q.s("id")).collect(Collectors.toSet());

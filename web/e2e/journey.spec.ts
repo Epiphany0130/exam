@@ -196,6 +196,7 @@ test("admin setup, student registration, practice and exam", async ({
   await expect(submit).toBeDisabled();
   await page.setViewportSize({ width: 1184, height: 800 });
   await expect(controls).toHaveCSS("position", /^(?!fixed).+/);
+  await expect(page.locator(".practice-session .answer-sheet")).toBeVisible();
   await page.keyboard.press("2");
   await expect(page.locator(".pick.active b")).toHaveText("B");
   await page.keyboard.press("Tab");
