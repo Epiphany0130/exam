@@ -140,31 +140,51 @@ class Study {
     return m != null ? m : new D("id", key, "owner", uid, "question", q);
   }
 
-  void record(String uid, D q, boolean right, boolean exam) {
+  static boolean matchesBlank(String answer, String value) {
+    return !value.isBlank() && Arrays.stream(answer.split("[；;]"))
+      .anyMatch(option -> option.strip().equals(value.strip()));
+  }
+
+  // Only the last three attempts can affect membership after a correction.
+  void saveRecent(D mark, List<D> recent) {
+    int streak = 0;
+    for (int i = recent.size() - 1; i >= 0 && recent.get(i).yes("right"); i--) streak++;
+    db.save("mark", mark.add("recent", recent, "streak", streak, "wrong", streak < recent.size()));
+  }
+
+  String record(String uid, D q, boolean right, boolean exam) {
     String key = q.s("id");
     var m = mark(uid, key);
-    int streak = right ? m.i("streak") + 1 : 0;
-    db.save(
-      "mark",
-      m.add("wrong", !right || (m.yes("wrong") && streak < 3), "streak", streak)
-    );
-    db.save(
-      "event",
-      new D(
-        "owner",
-        uid,
-        "subject",
-        q.s("subject"),
-        "question",
-        key,
-        "right",
-        right,
-        "exam",
-        exam,
-        "at",
-        System.currentTimeMillis()
-      )
-    );
+    var recent = new ArrayList<>(m.rows("recent"));
+    if (!m.containsKey("recent") && m.yes("wrong")) {
+      // Preserve progress on wrong answers recorded before the upgrade.
+      recent.add(new D("right", false));
+      for (int i = 0; i < m.i("streak"); i++) recent.add(new D("right", true));
+    }
+    var event = db.save("event", new D(
+      "owner", uid, "subject", q.s("subject"), "question", key,
+      "right", right, "exam", exam, "at", System.currentTimeMillis()
+    ));
+    recent.add(event.pick("id right"));
+    if (recent.size() > 3) recent.removeFirst();
+    saveRecent(m, recent);
+    return event.req("id");
+  }
+
+  void reviseBlank(String uid, D q, boolean right) {
+    var event = owned("event", new D("id", q.req("eventId")), uid);
+    check(!event.yes("exam") && event.s("question").equals(q.req("id")), "作答记录不匹配");
+    db.save("event", event.add("right", right));
+    q.put("right", right);
+    var m = mark(uid, q.req("id"));
+    var recent = m.rows("recent");
+    for (var item : recent) {
+      if (event.req("id").equals(item.s("id"))) {
+        item.put("right", right);
+        saveRecent(m, recent);
+        break;
+      }
+    }
   }
 
   static void prepare(List<D> qs, boolean shuffle) {
@@ -344,7 +364,7 @@ class Study {
           "mark",
           action.equals("favorite")
             ? m.add("favorite", !m.yes("favorite"))
-            : m.add("wrong", false, "streak", 0)
+            : m.add("wrong", false, "streak", 0, "recent", List.of())
         );
       }
       case "practice": {
@@ -429,18 +449,22 @@ class Study {
         int index = p.i("index");
         check(index >= 0 && index < qs.size(), "题号错误");
         var q = qs.get(index);
-        if (
-          action.equals("answer") &&
-          !q.containsKey("right") &&
-          !r.s("mode").equals("背题")
-        ) {
-          if (!q.containsKey("value")) q.put("value", p.req("value"));
-          if (!subjective(q) || p.containsKey("right")) {
-            boolean right = subjective(q)
-              ? p.yes("right")
-              : correct(q, q.s("value"));
-            q.put("right", right);
-            record(uid, q, right, false);
+        if (action.equals("answer") && !r.s("mode").equals("背题")) {
+          boolean blank = q.s("type").equals("填空");
+          boolean selfRated = p.get("right") instanceof Boolean;
+          if (!q.containsKey("right")) {
+            if (!q.containsKey("value")) q.put("value", p.req("value"));
+            if (blank || !subjective(q) || selfRated) {
+              boolean right;
+              if (!subjective(q)) right = correct(q, q.s("value"));
+              else if (selfRated) right = p.yes("right");
+              else right = matchesBlank(q.s("answer"), q.s("value"));
+              q.put("right", right);
+              String eventId = record(uid, q, right, false);
+              if (blank) q.put("eventId", eventId);
+            }
+          } else if (blank && q.containsKey("eventId") && selfRated && q.yes("right") != p.yes("right")) {
+            reviseBlank(uid, q, p.yes("right"));
           }
         }
         return view(db.save("round", r.add("index", index, "questions", qs)));

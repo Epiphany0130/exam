@@ -670,12 +670,34 @@ class FlowTest {
   }
 
   @Test
+  void blankMatchesAlternativesAndRegradesOneEvent() {
+    String sub = subject();
+    var q = question(sub, "填空");
+    db.save("question", q.add("answer", "甲乙； 乙甲 ;ABC"));
+    assertTrue(Study.matchesBlank("甲乙", "甲乙"));
+    assertTrue(Study.matchesBlank("甲乙;ABC", "ABC"));
+    assertFalse(Study.matchesBlank("甲乙；", "甲"));
+    assertFalse(Study.matchesBlank("甲乙", "乙甲"));
+    String id = call(student, "practice", "subject", sub, "mode", "顺序").req("id");
+    var result = call(student, "answer", "id", id, "index", 0, "value", "乙甲");
+    assertTrue(result.rows("questions").getFirst().yes("right"));
+    call(student, "answer", "id", id, "index", 0, "right", false);
+    assertEquals(List.of(q.req("id")), call(student, "bank").list("wrong"));
+    for (int i = 0; i < 2; i++) call(student, "answer", "id", id, "index", 0, "right", true);
+    var events = call(student, "stats").rows("events");
+    assertEquals(1, events.size());
+    assertTrue(events.getFirst().yes("right"));
+    assertTrue(call(student, "bank").list("wrong").isEmpty());
+    assertTrue(call(student, "resume", "id", id).rows("questions").getFirst().yes("right"));
+  }
+
+  @Test
   void wrongAnswerNotVisibleToOthers() {
     String sub = subject();
     question(sub, "填空");
     D r = call(student, "practice", "mode", "随机", "subject", sub);
     var a = call(student, "answer", "id", r.s("id"), "value", "B", "index", 0);
-    assertFalse(a.rows("questions").getFirst().containsKey("right"));
+    assertEquals(false, a.rows("questions").getFirst().get("right"));
     assertThrows(Exception.class, () -> call(admin, "resume", "id", r.s("id")));
     call(student, "answer", "id", r.s("id"), "index", 0, "right", false);
     assertEquals(1, call(student, "bank").list("wrong").size());

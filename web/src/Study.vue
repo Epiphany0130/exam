@@ -277,6 +277,7 @@ async function go(index: number, motion?: Promise<unknown>) {
   }
 }
 async function answer(right?: boolean) {
+  pauseAdvance();
   if (!r.value || busy.value || settling.value) return;
   busy.value = true;
   try {
@@ -290,7 +291,7 @@ async function answer(right?: boolean) {
     if (r.value !== round) return;
     set(result);
     if (
-      (["单选", "多选"].includes(q.value.type) || s.me.auto) &&
+      (["单选", "多选", "判断"].includes(q.value.type) || s.me.auto) &&
       !sheetOpen.value &&
       q.value.right &&
       r.value!.index + 1 < r.value!.questions.length
@@ -583,6 +584,9 @@ onUnmounted(() => {
         @answer="answer"
         @inspect="pauseAdvance"
       >
+        <template v-if="f.list === 'wrong'" #notice>
+          <small>同一道题连续答对 3 次后自动移出错题本，答错会重新计数。</small>
+        </template>
         <template v-if="compact && r.mode === '随机'" #hint>
           <small class="random-note">题目和选项顺序均随机</small>
         </template>

@@ -95,6 +95,7 @@ async function send() {
         /><span v-if="!$slots.hint">{{ s.bank.favorite.includes(q.id) ? "已收藏" : "收藏" }}</span></a-button
       >
     </div>
+    <slot name="notice" />
     <h3><Rich :text="q.title" /></h3>
     <img v-if="q.image" :src="q.image" />
     <template v-if="['判断', '单选', '多选'].includes(q.type)">
@@ -140,6 +141,12 @@ async function send() {
         ><a-button type="primary" @click="emit('answer', true)"
           >答对了</a-button
         >
+      </div>
+      <div v-else-if="practice && !back && q.type === '填空' && q.eventId" class="row">
+        <span>自评</span>
+        <a-button :disabled="submitting" @click="emit('answer', !q.right)">
+          {{ q.right ? "改判为错误" : "改判为正确" }}
+        </a-button>
       </div>
       <div v-if="!s.me.admin" class="row">
         <a-button @click="history"
