@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { rank, choice, streak, groupQuestionIndices } from "./rules";
+import { displayedAnswer, rank, choice, streak, groupQuestionIndices } from "./rules";
 it("P04 multiple choice toggle", () =>
   expect(choice("AC", "A", true)).toBe("C"));
 it("P09 ties", () =>
@@ -58,4 +58,11 @@ it("保留历史最长连续学习和连对记录", () => {
   expect(milestones(events.reverse(), 1).map((m) => m.n)).toEqual([
     8, 8, 8, 7, 7, 1, 1, 1,
   ]);
+});
+
+it("maps original answers to the displayed positions", () => {
+  expect(displayedAnswer("D", [3, 2, 1, 0])).toBe("A");
+  expect(displayedAnswer("AC", [2, 3, 0, 1])).toBe("AC");
+  expect(displayedAnswer("AD", [2, 0, 3, 1])).toBe("BC");
+  expect(displayedAnswer("B", [0, 1, 2])).toBe("B");
 });

@@ -247,7 +247,7 @@ test("admin setup, student registration, practice and exam", async ({
   await click("完成");
   await page.locator(".focus-action").first().click();
   await expect(page.locator(".practice-session .random-note")).toHaveText("题目和选项顺序均随机");
-  await expect(page.locator(".pick").filter({ hasText: "二" })).toContainText("A");
+  await expect(page.locator(".pick b")).toHaveText(["A", "B"]);
   await expect(controls).toBeInViewport({ ratio: 1 });
   await expect(nav).toBeHidden();
   await page.setViewportSize({ width: 320, height: 640 });
@@ -288,6 +288,9 @@ test("admin setup, student registration, practice and exam", async ({
   await page.locator(".pick").filter({ hasText: "三" }).click();
   await submit.click();
   await expect(page.getByText("回答错误")).toBeVisible();
+  const correctLabel = await active.locator(".pick.ok b").innerText();
+  await expect(active.locator(".pick.ok")).toContainText("二");
+  await expect(active.locator(".feedback-box .rich").first()).toHaveText(correctLabel);
   await page.waitForTimeout(1500);
   await expect(active).toContainText("1 / 2");
   await slide(240, 60, 480);

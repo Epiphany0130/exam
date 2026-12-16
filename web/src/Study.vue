@@ -265,7 +265,7 @@ async function answer(right?: boolean) {
       q.value.right &&
       r.value!.index + 1 < r.value!.questions.length
     )
-      timer = window.setTimeout(() => go(r.value!.index + 1), 1200);
+      timer = window.setTimeout(() => go(r.value!.index + 1), 400);
   } finally {
     busy.value = false;
   }
@@ -424,7 +424,7 @@ onUnmounted(() => clearTimeout(timer));
           :options="['顺序', '随机', '背题']"
         />
         <small v-if="f.mode === '随机'" class="random-note">
-          题目和选项顺序均随机。单选、多选自动打乱，继续本轮时顺序不变。
+          题目和选项顺序均随机。单选、多选只打乱内容，字母按 A、B、C 依次排列，继续本轮时顺序不变。
         </small>
         <label>题目范围</label
         ><a-radio-group
@@ -505,6 +505,7 @@ onUnmounted(() => clearTimeout(timer));
         :trail-color="compact ? 'var(--line)' : undefined"
         :stroke-width="compact ? 3 : 5"
       /><Question
+        practice
         class="practice-body"
         :q="r.questions[index]"
         :model-value="index === r.index ? val : (r.questions[index].value ?? drafts.get(r.questions[index].id) ?? '')"

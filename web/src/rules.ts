@@ -1,3 +1,12 @@
+// The server stores choices by original index, even after the options move.
+export function displayedAnswer(answer: string, order: number[]) {
+  return order.map((original, position) =>
+    answer.includes(String.fromCharCode(65 + original))
+      ? String.fromCharCode(65 + position)
+      : "",
+  ).join("");
+}
+
 export function choice(value: string, letter: string, multi: boolean) {
   return multi
     ? value.includes(letter)

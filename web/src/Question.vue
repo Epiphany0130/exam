@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { Star, Sparkles, Flag } from "lucide-vue-next";
-import { choice } from "./rules";
+import { choice, displayedAnswer } from "./rules";
 import { api, use, headers, type Row } from "./store";
 import Rich from "./Rich.vue";
 import { message } from "ant-design-vue";
 const props = defineProps<{
   q: Row;
+  practice?: boolean;
   live?: boolean;
   review?: boolean;
   back?: boolean;
@@ -23,6 +24,11 @@ const s = use(),
   feedback = ref(""),
   report = ref(false);
 const letter = (i: number) => String.fromCharCode(i + 65);
+const shuffled = computed(() => props.practice && props.q.type.endsWith("选") &&
+  props.q.order.some((id: number, pos: number) => id !== pos));
+const originalLabels = computed(() => props.q.order.map(
+  (id: number, pos: number) => `原${letter(id)}→${letter(pos)}`,
+).join("、"));
 const visible = computed(() => !props.live && !!props.q.answer);
 const multi = computed(() => props.q.type === "多选");
 function select(i) {
@@ -93,7 +99,7 @@ async function send() {
     <img v-if="q.image" :src="q.image" />
     <template v-if="['判断', '单选', '多选'].includes(q.type)">
       <button
-        v-for="i in q.order"
+        v-for="(i, pos) in q.order"
         class="pick"
         :disabled="visible || review || submitting"
         :class="{
@@ -106,7 +112,7 @@ async function send() {
         }"
         @click="select(i)"
       >
-        <b>{{ letter(i) }}</b><Rich :text="q.options[i]" /><small
+        <b>{{ letter(practice ? pos : i) }}</b><Rich :text="q.options[i]" /><small
           v-if="value.includes(letter(i))"
           >已选</small
         ><small v-if="visible && q.answer.includes(letter(i))">✓</small>
@@ -124,8 +130,9 @@ async function send() {
         q.right ? "回答正确" : "回答错误"
       }}</b>
       <b>参考答案</b>
-      <Rich :text="q.answer" />
+      <Rich :text="shuffled ? displayedAnswer(q.answer, q.order) : q.answer" />
       <b>解析</b>
+      <small v-if="shuffled && q.explanation">原题字母对照：{{ originalLabels }}</small>
       <Rich :text="q.explanation || '暂无解析'" />
       <div v-if="!review && !back && q.right === undefined" class="row">
         <span>自评</span
@@ -157,6 +164,7 @@ async function send() {
     /></a-modal>
     <a-drawer v-model:open="show" title="AI 讲题" width="min(480px,100vw)"
       ><div class="stack">
+        <small v-if="shuffled">讲题使用原题字母：{{ originalLabels }}</small>
         <div v-for="c in chat" class="stack">
           <b class="chat-ask">{{ c.text }}</b><Rich
             :text="c.reply || '正在思考…'"
