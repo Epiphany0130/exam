@@ -2,6 +2,7 @@
 import Countdown from "./Countdown.vue";
 import Arena from "./Arena.vue";
 import AnswerSheet from "./AnswerSheet.vue";
+import Rich from "./Rich.vue";
 import JudgmentFilter from "./JudgmentFilter.vue";
 import { ref, computed, nextTick, onUnmounted, watch } from "vue";
 import { use, api, opts, types, levels, type Row } from "./store";
@@ -69,6 +70,7 @@ const continuing = computed(() => {
     key => (saved[key] || "") === (f.value[key] || ""),
   );
 });
+const overview = ref(false);
 const canFilterJudgments = computed(() =>
   f.value.mode === "背题" && (!f.value.type || f.value.type === "判断"),
 );
@@ -571,7 +573,9 @@ onUnmounted(() => {
         :value="f.judgmentAnswer"
         :disabled="busy || settling"
         @change="open(false, $event)"
-      />
+      >
+        <a-button size="small" :disabled="busy || settling" @click="overview = true">题目列表</a-button>
+      </JudgmentFilter>
       <Question
         practice
         class="practice-body"
@@ -627,6 +631,19 @@ onUnmounted(() => {
       </div>
       </Teleport>
     </div>
+    <a-modal v-model:open="overview" :footer="null" width="840px" destroy-on-close
+      :title="(f.judgmentAnswer === 'B' ? '只看错误' : f.judgmentAnswer === 'A' ? '只看正确' : '全部题目') + ' · ' + r.questions.length + ' 道'">
+      <div class="study-overview">
+        <button v-for="(item, i) in r.questions" :key="item.id" type="button"
+          @click="overview = false; go(i)">
+          <small>{{ i + 1 }}</small>
+          <span><Rich :text="item.title" />
+            <img v-if="item.image" :src="item.image" loading="lazy" alt="题图" />
+          </span>
+          <strong v-if="!f.judgmentAnswer && item.type === '判断'">{{ item.answer === 'A' ? '正确' : '错误' }}</strong>
+        </button>
+      </div>
+    </a-modal>
     <component
       :is="compact ? Drawer : 'div'"
       v-bind="
@@ -647,3 +664,30 @@ onUnmounted(() => {
     </component>
   </div>
 </template>
+
+<style scoped>
+.study-overview {
+  max-height: 65dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.study-overview button {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 4px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  font-size: 16px;
+  line-height: 1.65;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.study-overview button:hover { background: #8881; }
+.study-overview small { min-width: 2em; opacity: .65; }
+.study-overview span { flex: 1; min-width: 0; }
+.study-overview img { display: block; max-width: 100%; }
+</style>

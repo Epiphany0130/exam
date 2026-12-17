@@ -18,13 +18,14 @@ const options = [
       :options="options"
       @change="$emit('change', $event)"
     />
+    <slot />
   </div>
 </template>
 
 <style scoped>
 .judgment-filter {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   font-size: 13px;
