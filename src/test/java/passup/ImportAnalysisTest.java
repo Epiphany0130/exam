@@ -5,6 +5,14 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ImportAnalysisTest {
+  @Test void keepsGoodLinesAndOnlyFillsMissingIds() {
+    String[] results = new String[3];
+    Imports.readExplanations("Q102|包含\"不可靠\"和竖线|不影响解析\nQ103|错行\nQ103|重复\nQ999|无效", results);
+    assertArrayEquals(new String[]{null, "包含\"不可靠\"和竖线|不影响解析", null}, results);
+    Imports.readExplanations("Q103：第三题\nQ102|禁止覆盖\nQ101｜第一题", results);
+    assertArrayEquals(new String[]{"第一题", "包含\"不可靠\"和竖线|不影响解析", "第三题"}, results);
+  }
+
   D result(int i, String answer) {
     return new D("index", i, "solution", answer, "explanation", "知识点" + i);
   }

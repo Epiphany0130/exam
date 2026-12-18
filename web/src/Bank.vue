@@ -179,29 +179,45 @@ async function parse(indices: number[]) {
   if (busy.value) return;
   pause.value = false;
   processing.value = busy.value = true;
-  try {
-    for (const index of indices) {
-      if (pause.value) break;
+  let cursor = 0;
+  async function worker() {
+    while (!pause.value && cursor < indices.length) {
+      const index = indices[cursor++];
       const page = pages.value[index];
       if (!page.direct && page.status === "已识别") continue;
       idx.value = index;
       page.status = "识别中";
-      try {
-        if (page.direct) {
-          const pending = rows.value.filter(q => q.source === index && !q.explanation && !q.duplicate && q.result !== "已入库");
-          if (pending.length) {
-            const result = await api("import/explain", { rows: pending });
-            pending.forEach((q, i) => q.explanation = result.items[i]);
+      page.error = "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (page.direct) {
+            const pending = rows.value.filter(q => q.source === index && !q.explanation && !q.duplicate && q.result !== "已入库");
+            if (pending.length) {
+              const result = await api("import/explain", { rows: pending });
+              pending.forEach((q, i) => q.explanation = result.items[i]);
+            }
+          } else {
+            const result = await api("import/parse", { ...page, subject: s.subject });
+            for (const q of result.items) appendRow(q, index);
           }
-        } else {
-          const result = await api("import/parse", { ...page, subject: s.subject });
-          for (const q of result.items) appendRow(q, index);
+          page.status = "已识别";
+          break;
+        } catch (error) {
+          if (!attempt && !pause.value) {
+            page.status = "自动重试中";
+            await new Promise(resolve => setTimeout(resolve, 1800));
+            if (!pause.value) continue;
+          }
+          page.error = error instanceof Error ? error.message : "请求失败";
+          page.status = "处理失败";
+          break;
         }
-        page.status = "已识别";
-      } catch {
-        page.status = "处理失败";
       }
     }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, indices.length) }, worker));
+    rows.value.sort((a, b) => a.source - b.source);
   } finally {
     processing.value = busy.value = false;
   }
@@ -402,7 +418,7 @@ function attach(e) {
           <span>识别 {{ rows.length }} 题 · 已生成解析 {{ reviewed }} 题 · 重复 {{ rows.filter(q => q.duplicate).length }} 题</span>
           <span v-if="expected">原卷 {{ expected }} 题</span>
           <span v-if="failed" class="bad">{{ failed }} 批失败</span>
-          <a-button v-if="processing" :disabled="pause" @click="pause = true">{{ pause ? "本批结束后暂停" : "暂停" }}</a-button>
+          <a-button v-if="processing" :disabled="pause" @click="pause = true">{{ pause ? "当前请求完成后暂停" : "暂停" }}</a-button>
           <a-button v-else-if="remaining.length" type="primary" :disabled="busy" @click="parse(remaining)">
             {{ failed ? "重试并继续" : "继续处理" }}
           </a-button>
@@ -411,6 +427,7 @@ function attach(e) {
             <a-button :disabled="busy">清空预览</a-button>
           </a-popconfirm>
         </div>
+        <small class="bad" v-for="p in pages.filter(x => x.error)">{{ p.source }} · {{ p.error }}</small>
         <a-progress v-if="pages.length && remaining.length" :percent="Math.floor(100 * (pages.length - remaining.length) / pages.length)" />
       </div>
       <div v-if="pages.length" :class="showOriginal ? 'grid' : 'stack'">
