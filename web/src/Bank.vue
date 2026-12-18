@@ -113,18 +113,33 @@ async function add() {
   });
   category.value = { type: category.value.type };
 }
+const pause = ref(false);
+const processing = ref(false);
+const remaining = computed(() => pages.value.map((_, i) => i)
+  .filter(i => !pages.value[i].direct && pages.value[i].status !== "已识别"));
+const failed = computed(() => pages.value.filter(p => p.status === "识别失败").length);
+const expected = computed(() => pages.value.reduce((n, p) => n + (p.answers?.length || 0), 0));
 async function upload(e: Event) {
-  const data = new FormData();
   const input = e.target as HTMLInputElement;
-  if (!input.files?.length) return;
-  data.append("file", input.files[0]);
+  const files = Array.from(input.files || []);
   input.value = "";
+  if (!files.length || busy.value) return;
   busy.value = true;
   try {
-    pages.value = (await api("import/file", data)).items;
+    const next: Row[] = [];
+    for (const file of files) {
+      const data = new FormData();
+      data.append("file", file);
+      const { items } = await api("import/file", data);
+      for (const page of items) {
+        if (files.length > 1) page.source = file.name + " · " + page.source;
+        next.push(page);
+      }
+    }
+    if (!next.length) return message.warning("未找到题目，请检查文件内容");
+    pages.value = next;
     idx.value = 0;
     rows.value = [];
-    if (!pages.value.length) message.warning("未找到题目，请检查模板内容");
     pages.value.forEach((page, index) => {
       if (!page.direct) return;
       for (const q of page.direct) appendRow(q, index);
@@ -137,8 +152,8 @@ async function upload(e: Event) {
 function signature(item) {
   return JSON.stringify([
     item.title.replace(/\s/g, ""),
-    [...(item.options || [])].sort(),
-    item.image,
+    (item.options || []).map(x => x.replace(/\s/g, "")).sort(),
+    item.image || "",
   ]);
 }
 function appendRow(q: Row, index: number) {
@@ -153,16 +168,22 @@ function appendRow(q: Row, index: number) {
   q.duplicate ||= rows.value.some((x) => signature(x) === signature(q));
   q.source = index;
   rows.value.push(q);
+  if (!pages.value[index].direct) q.selected = !!q.answer && !q.answerMismatch && !q.duplicate;
   if (pages.value[index].direct) {
     q.duplicate ||= s.bank.questions.some(x => x.subject === s.subject && signature(x) === signature(q));
     q.selected = !q.duplicate;
   }
 }
 async function parse(indices: number[]) {
-  busy.value = true;
+  if (busy.value) return;
+  pause.value = false;
+  processing.value = busy.value = true;
   try {
     for (const index of indices) {
-      let page = pages.value[index];
+      if (pause.value) break;
+      const page = pages.value[index];
+      if (!page.direct && page.status === "已识别") continue;
+      idx.value = index;
       page.status = "识别中";
       try {
         if (page.direct) {
@@ -181,7 +202,7 @@ async function parse(indices: number[]) {
       }
     }
   } finally {
-    busy.value = false;
+    processing.value = busy.value = false;
   }
 }
 const selected = computed(() =>
@@ -219,7 +240,7 @@ function attach(e) {
     <div class="page-tabs">
       <button
         v-for="item in ['题目', '分类', '智能导入']"
-        @click="tab = item"
+        :disabled="busy" @click="tab = item"
         :class="{ on: item === tab }"
       >
         {{ item }}
@@ -337,10 +358,10 @@ function attach(e) {
             placeholder="选择科目"
             :value="s.subject || undefined"
             @change="(v) => (s.subject = v)"
-            :disabled="!!pages.length"
+            :disabled="busy || !!pages.length"
             :options="opts(s.subjects)"
           /><input
-            type="file"
+            multiple type="file"
             :disabled="busy || !s.subject"
             accept=".pdf,.doc,.docx,.xls,.xlsx"
             @change="upload"
@@ -351,9 +372,19 @@ function attach(e) {
           <a :href="base + 'questions.docx'" download>下载 Word 模板</a>
         </div>
         <small>替换示例，保留表头，每行一题。选择题从 A 起连续填写，答案如 B 或 AC。判断题填正确或错误，填空和简答直接填答案。难度留空默认中等，章节和标签需与已有名称一致，多个标签用逗号分隔。</small>
-        <small>限 20 MB。纯文字模板直接读取，可确认入库。点击处理时，模板题仅发送给 MiMo 生成解析，格式不符的行、含图文档及其他格式由 AI 拆题。确认前不会写入题库。</small>
-        <strong v-if="pages.length">已读取 {{ rows.length }} 题 · 待拆题 {{ pages.filter(p => !p.direct && p.status !== '已识别').length }} 批</strong>
+        <small>可一次选择多份 PDF，每份限 20 MB。选择后点击「识别全部」发送给 MiMo，支持暂停和重试。纯文字模板直接读取，可确认入库。点击处理时，模板题仅发送给 MiMo 生成解析，格式不符的行、含图文档及其他格式由 AI 拆题。确认前不会写入题库。</small>
+        <strong v-if="pages.length">已读取 {{ rows.length }} 题 · 待识别 {{ remaining.length }} 批（失败 {{ failed }} 批）</strong>
         <div class="row" v-if="pages.length">
+          <span v-if="expected">试卷标注 {{ expected }} 题</span>
+          <a-button v-if="processing" :disabled="pause" @click="pause = true">{{ pause ? "本批结束后暂停" : "暂停" }}</a-button>
+          <a-button v-else-if="remaining.length" type="primary" :disabled="busy" @click="parse(remaining)">
+            {{ failed ? "重试并继续" : rows.length ? "继续识别" : "识别全部" }}（{{ remaining.length }} 批）
+          </a-button>
+          <a-button v-else-if="pages.some(p => p.direct && p.status !== '已识别')" :disabled="busy"
+            @click="parse(pages.map((_,i) => i).filter(i => pages[i].direct && pages[i].status !== '已识别'))">生成剩余模板解析</a-button>
+          <a-popconfirm title="清空本次预览？已入库题目不受影响" @confirm="pages = []; rows = []; idx = 0">
+            <a-button :disabled="busy">清空预览</a-button>
+          </a-popconfirm>
           <a-select
             v-model:value="idx"
             :options="
@@ -362,18 +393,10 @@ function attach(e) {
                 value: i,
               }))
             "
-          /><a-button :loading="busy" @click="parse([idx])">{{ pages[idx].direct ? "生成本批解析" : "识别本页" }}</a-button
-          ><a-button
-            :loading="busy"
-            @click="
-              parse(
-                pages
-                  .map((_, i) => i)
-                  .filter((i) => pages[i].status !== '已识别'),
-              )
-            "
-            >处理全部剩余内容</a-button
-          >
+          />
+          <a-button :disabled="busy || (!pages[idx].direct && pages[idx].status === '已识别')" @click="parse([idx])">
+            {{ pages[idx].direct ? "生成本批解析" : "识别本批" }}
+          </a-button>
         </div>
       </div>
       <div v-if="pages.length" class="grid">
@@ -434,7 +457,7 @@ function attach(e) {
               >
             </div>
           </div>
-          <a-popconfirm title="确认已核对所选题目？" @confirm="confirm"
+          <a-popconfirm :title="remaining.length ? '还有 ' + remaining.length + ' 批未完成，仍要仅入库所选题目？' : '确认已核对所选题目？'" @confirm="confirm"
             ><a-button type="primary" :disabled="busy || !selected.length"
               >确认入库 {{ selected.length }} 题</a-button
             ></a-popconfirm
@@ -479,7 +502,7 @@ function attach(e) {
         /><Rich :text="draft.title" />
         <div class="row">
           配图<input
-            type="file"
+            multiple type="file"
             accept="image/png,image/jpeg"
             @change="attach"
           /><a-button
