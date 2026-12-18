@@ -65,15 +65,25 @@ async function save() {
   else await s.act("question", d);
   draft.value = undefined;
 }
+const base = import.meta.env.BASE_URL;
 const audienceOptions = computed(() =>
-  s.groups.map((g) => ({
-    value: g.id,
-    label: g.type === "major" ? g.name + "（整个专业）" : s.name(g.parent) + " / " + g.name,
-  })),
+  s.groups.filter(g => g.type === "class").map(g => ({ value: g.id, label: g.name })),
 );
-function audienceLabel(x: Row) {
-  return x.audience?.map((id: string) => audienceOptions.value.find(o => o.value === id)?.label).join("、") || "未分配，仅管理员可见";
+function classIds(x: Row) {
+  const ids = new Set(x.audience ?? []);
+  return s.groups.filter(g => g.type === "class" && (ids.has(g.id) || ids.has(g.parent)))
+    .map(g => g.id);
 }
+function audienceLabel(x: Row) {
+  return classIds(x).map(id => s.name(id)).join("、") || "未分配，仅管理员可见";
+}
+function editCategory(x: Row) {
+  category.value = { ...x, audience: classIds(x) };
+}
+const legacy = computed(() => {
+  const original = s.bank.categories.find(x => x.id === category.value.id);
+  return s.groups.some(g => g.type === "major" && original?.audience?.includes(g.id));
+});
 async function add() {
   await s.act("category", {
     ...category.value,
@@ -84,12 +94,21 @@ async function add() {
 }
 async function upload(e: Event) {
   const data = new FormData();
-  data.append("file", (e.target as HTMLInputElement).files![0]);
+  const input = e.target as HTMLInputElement;
+  if (!input.files?.length) return;
+  data.append("file", input.files[0]);
+  input.value = "";
   busy.value = true;
   try {
     pages.value = (await api("import/file", data)).items;
     idx.value = 0;
     rows.value = [];
+    if (!pages.value.length) message.warning("未找到题目，请检查模板内容");
+    pages.value.forEach((page, index) => {
+      if (!page.direct) return;
+      for (const q of page.direct) appendRow(q, index);
+      page.status = "待生成解析";
+    });
   } finally {
     busy.value = false;
   }
@@ -101,6 +120,23 @@ function signature(item) {
     item.image,
   ]);
 }
+function appendRow(q: Row, index: number) {
+  q.subject = s.subject;
+  q.chapter = s
+    .cats("chapter")
+    .find((x) => x.name === q.chapterName)?.id;
+  q.tags = s
+    .cats("tag")
+    .filter((x) => q.tagNames?.includes(x.name))
+    .map((x) => x.id);
+  q.duplicate ||= rows.value.some((x) => signature(x) === signature(q));
+  q.source = index;
+  rows.value.push(q);
+  if (pages.value[index].direct) {
+    q.duplicate ||= s.bank.questions.some(x => x.subject === s.subject && signature(x) === signature(q));
+    q.selected = !q.duplicate;
+  }
+}
 async function parse(indices: number[]) {
   busy.value = true;
   try {
@@ -108,25 +144,19 @@ async function parse(indices: number[]) {
       let page = pages.value[index];
       page.status = "识别中";
       try {
-        const result = await api("import/parse", {
-          ...page,
-          subject: s.subject,
-        });
-        for (const q of result.items) {
-          q.chapter = s
-            .cats("chapter")
-            .find((x) => x.name === q.chapterName)?.id;
-          q.tags = s
-            .cats("tag")
-            .filter((x) => q.tagNames?.includes(x.name))
-            .map((x) => x.id);
-          q.duplicate ||= rows.value.some((x) => signature(x) === signature(q));
-          q.source = index;
-          rows.value.push(q);
+        if (page.direct) {
+          const pending = rows.value.filter(q => q.source === index && !q.explanation && q.result !== "已入库");
+          if (pending.length) {
+            const result = await api("import/explain", { rows: pending });
+            pending.forEach((q, i) => q.explanation = result.items[i]);
+          }
+        } else {
+          const result = await api("import/parse", { ...page, subject: s.subject });
+          for (const q of result.items) appendRow(q, index);
         }
         page.status = "已识别";
       } catch {
-        page.status = "识别失败";
+        page.status = page.direct ? "解析失败，可重试或直接入库" : "识别失败";
       }
     }
   } finally {
@@ -205,10 +235,11 @@ function attach(e) {
           mode="multiple"
           allow-clear
           option-filter-prop="label"
-          placeholder="选择专业或班级，可多选"
+          placeholder="选择班级，可多选"
           :options="audienceOptions"
         />
-        <small>选择专业会向该专业所有班级开放。仅限指定班级时，请只选班级。留空时学生不可见，关联考试也会隐藏。</small>
+        <small v-if="legacy">保存后仅对所选班级开放，今后新增班级需手动勾选。</small>
+        <small>留空时学生不可见，关联考试也会隐藏。</small>
       </template>
       <div
         class="row between"
@@ -223,7 +254,7 @@ function attach(e) {
           <div v-if="x.type === 'subject'">{{ audienceLabel(x) }}</div>
         </div>
         <div>
-          <a-button @click="category = { ...x, audience: [...(x.audience ?? [])] }">{{ x.type === 'subject' ? '编辑范围与名称' : '改名' }}</a-button
+          <a-button @click="editCategory(x)">{{ x.type === 'subject' ? '编辑范围与名称' : '改名' }}</a-button
           ><a-popconfirm
             title="确认删除？"
             @confirm="s.act('category', { ...x, remove: true })"
@@ -281,9 +312,13 @@ function attach(e) {
             @change="upload"
           />
         </div>
-        <p>
-          单文件上限 20 MB。识别会把选中内容发送给 MiMo，确认前不会写入题库。
-        </p>
+        <div class="row">
+          <a :href="base + 'questions.xlsx'" download>下载 Excel 模板</a>
+          <a :href="base + 'questions.docx'" download>下载 Word 模板</a>
+        </div>
+        <small>替换示例，保留表头，每行一题。选择题从 A 起连续填写，答案如 B 或 AC。判断题填正确或错误，填空和简答直接填答案。难度留空默认中等，章节和标签需与已有名称一致，多个标签用逗号分隔。</small>
+        <small>限 20 MB。纯文字模板直接读取，可确认入库。点击处理时，模板题仅发送给 MiMo 生成解析，格式不符的行、含图文档及其他格式由 AI 拆题。确认前不会写入题库。</small>
+        <strong v-if="pages.length">已读取 {{ rows.length }} 题 · 待拆题 {{ pages.filter(p => !p.direct && p.status !== '已识别').length }} 批</strong>
         <div class="row" v-if="pages.length">
           <a-select
             v-model:value="idx"
@@ -293,7 +328,7 @@ function attach(e) {
                 value: i,
               }))
             "
-          /><a-button :loading="busy" @click="parse([idx])">识别本页</a-button
+          /><a-button :loading="busy" @click="parse([idx])">{{ pages[idx].direct ? "生成本批解析" : "识别本页" }}</a-button
           ><a-button
             :loading="busy"
             @click="
@@ -303,7 +338,7 @@ function attach(e) {
                   .filter((i) => pages[i].status !== '已识别'),
               )
             "
-            >识别剩余页</a-button
+            >处理全部剩余内容</a-button
           >
         </div>
       </div>
@@ -347,6 +382,7 @@ function attach(e) {
                 {{ pages[q.source].source }} · {{ q.chapterName }} ·
                 {{ q.tagNames?.join(" / ") }} · {{ q.result }}
               </p>
+              <small v-if="q.explanation">{{ q.explanation }}</small>
               <b class="bad" v-if="!q.answer">缺少原答案，请手动补充</b
               ><b class="bad" v-else-if="q.answerMismatch"
                 >AI 解答与预设答案不一致，已保留原答案</b
@@ -365,7 +401,7 @@ function attach(e) {
             </div>
           </div>
           <a-popconfirm title="确认已核对所选题目？" @confirm="confirm"
-            ><a-button type="primary" :disabled="!selected.length"
+            ><a-button type="primary" :disabled="busy || !selected.length"
               >确认入库 {{ selected.length }} 题</a-button
             ></a-popconfirm
           >
