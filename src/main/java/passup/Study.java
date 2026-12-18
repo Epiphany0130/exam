@@ -314,6 +314,15 @@ class Study {
       case "question": {
         check(admin, "无权限");
         if (p.yes("remove")) {
+          if (p.containsKey("ids")) {
+            String subject = p.req("subject");
+            var ids = new LinkedHashSet<>(p.list("ids"));
+            check(!ids.isEmpty(), "请先选择题目");
+            for (String id : ids)
+              check(subject.equals(db.get("question", id).s("subject")), "只能删除当前科目的题目");
+            for (String id : ids) db.delete("question", id);
+            return new D("deleted", ids.size());
+          }
           db.delete("question", p.req("id"));
           return new D();
         }

@@ -227,6 +227,26 @@ class FlowTest {
   }
 
   @Test
+  void batchDeleteOnlySelectedQuestionsOfOneSubject() {
+    String sub = subject();
+    String a = question(sub, "单选").req("id");
+    String b = question(sub, "多选").req("id");
+    String keep = question(sub, "判断").req("id");
+    String other = question(subject(), "填空").req("id");
+    assertThrows(Exception.class, () -> call(student, "question", "remove", true,
+      "subject", sub, "ids", List.of(a, b)));
+    for (var ids : List.of(List.of(), List.of(a, other), List.of(a, id())))
+      assertThrows(Exception.class, () -> call(admin, "question", "remove", true,
+        "subject", sub, "ids", ids));
+    assertEquals(2, call(admin, "question", "remove", true,
+      "subject", sub, "ids", List.of(a, b, a)).i("deleted"));
+    assertNull(db.find("question", a));
+    assertNull(db.find("question", b));
+    assertNotNull(db.find("question", keep));
+    assertNotNull(db.find("question", other));
+  }
+
+  @Test
   void P02_P04_P05() {
     String sub = subject();
     var q = question(sub, "多选");

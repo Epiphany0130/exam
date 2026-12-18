@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus, Search } from "lucide-vue-next";
-import { ref, computed, onMounted } from "vue";
-import { message } from "ant-design-vue";
+import { ref, computed, onMounted, watch } from "vue";
+import { message, Modal } from "ant-design-vue";
 
 import { api, use, types, levels, opts, type Row } from "./store";
 import Filter from "./Filter.vue";
@@ -29,6 +29,27 @@ const pool = computed(() =>
       (!f.value.tag || q.tags?.includes(f.value.tag)),
   ),
 );
+const checked = ref(new Set<string>());
+watch([pool, tab], () => checked.value.clear());
+function toggleAll(value: boolean) {
+  checked.value = new Set(value ? pool.value.map(q => q.id) : []);
+}
+function removeChecked() {
+  const ids = pool.value.filter(q => checked.value.has(q.id)).map(q => q.id);
+  const subject = s.subject;
+  if (!ids.length) return;
+  Modal.confirm({
+    title: `确定删除《${s.name(subject)}》中的 ${ids.length} 道题？`,
+    content: "删除后无法恢复。",
+    okText: "确认删除",
+    okType: "danger",
+    cancelText: "取消",
+    async onOk() {
+      await s.act("question", { subject, ids, remove: true });
+      checked.value.clear();
+    },
+  });
+}
 function edit(q: Row = {}, candidate = false) {
   current.value = candidate ? q : undefined;
   draft.value = {
@@ -279,10 +300,23 @@ function attach(e) {
         >
       </div>
       <div class="row between">
-        <small>共 {{ pool.length }} 道题</small>
+        <a-checkbox
+          :disabled="!pool.length"
+          :checked="!!pool.length && checked.size === pool.length"
+          :indeterminate="checked.size > 0 && checked.size < pool.length"
+          @change="toggleAll($event.target.checked)"
+        >全选当前结果（{{ pool.length }} 题）</a-checkbox>
+        <a-button danger :disabled="!checked.size" @click="removeChecked">
+          批量删除（{{ checked.size }}）
+        </a-button>
       </div>
       <a-empty v-if="!pool.length" description="当前范围暂无题目" />
-      <div class="row line question-data" v-for="q in pool">
+      <div class="row line question-data" v-for="q in pool" :key="q.id">
+        <a-checkbox
+          :aria-label="'选择题目 ' + q.title"
+          :checked="checked.has(q.id)"
+          @change="$event.target.checked ? checked.add(q.id) : checked.delete(q.id)"
+        />
         <span class="pill">{{ q.type }}</span>
         <div class="grow"><Rich :text="q.title" /><b class="bad" v-if="q.answerMismatch">AI 解答与预设答案不一致，请核对</b></div>
         <span class="muted">{{ q.level }}</span><a-button
