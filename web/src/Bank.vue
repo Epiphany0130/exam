@@ -4,13 +4,13 @@ import { ref, computed, onMounted, watch } from "vue";
 import { message, Modal } from "ant-design-vue";
 
 import { api, use, types, levels, opts, type Row } from "./store";
+import BankCategories from "./BankCategories.vue";
 import Filter from "./Filter.vue";
 import Rich from "./Rich.vue";
 const s = use(),
   f = ref<Row>({}),
   search = ref(""),
   tab = ref("题目"),
-  category = ref<Row>({ type: "subject" }),
   draft = ref<Row>(),
   current = ref<Row>(),
   pages = ref<Row[]>([]),
@@ -87,31 +87,11 @@ async function save() {
   draft.value = undefined;
 }
 const base = import.meta.env.BASE_URL;
-const audienceOptions = computed(() =>
-  s.groups.filter(g => g.type === "class").map(g => ({ value: g.id, label: g.name })),
-);
-function classIds(x: Row) {
-  const ids = new Set(x.audience ?? []);
-  return s.groups.filter(g => g.type === "class" && (ids.has(g.id) || ids.has(g.parent)))
-    .map(g => g.id);
-}
-function audienceLabel(x: Row) {
-  return classIds(x).map(id => s.name(id)).join("、") || "未分配，仅管理员可见";
-}
-function editCategory(x: Row) {
-  category.value = { ...x, audience: classIds(x) };
-}
-const legacy = computed(() => {
-  const original = s.bank.categories.find(x => x.id === category.value.id);
-  return s.groups.some(g => g.type === "major" && original?.audience?.includes(g.id));
-});
-async function add() {
-  await s.act("category", {
-    ...category.value,
-    audience: category.value.type === "subject" ? category.value.audience ?? [] : undefined,
-    subject: category.value.type === "subject" ? "" : s.subject,
-  });
-  category.value = { type: category.value.type };
+function openBank(id: string) {
+  s.subject = id;
+  f.value = {};
+  search.value = "";
+  tab.value = "题目";
 }
 const pause = ref(false);
 const processing = ref(false);
@@ -280,71 +260,13 @@ function attach(e) {
     <div class="page-tabs">
       <button
         v-for="item in ['题目', '分类', '智能导入']"
-        :disabled="busy" @click="tab = item"
+        :disabled="busy || (!!pages.length && item !== '智能导入')" @click="tab = item"
         :class="{ on: item === tab }"
       >
         {{ item }}
       </button>
     </div>
-    <div v-if="tab === '分类'" class="card stack">
-      <div class="row">
-        <a-select
-          :disabled="!!category.id"
-          v-model:value="category.type"
-          @change="category.audience = []"
-          :options="[
-            { label: '科目', value: 'subject' },
-            { label: '章节', value: 'chapter' },
-            { label: '知识点', value: 'tag' },
-          ]"
-        />
-        <a-select
-          v-if="category.type !== 'subject'"
-          v-model:value="s.subject"
-          :options="opts(s.subjects)"
-        /><a-input
-          class="grow"
-          v-model:value="category.name"
-          placeholder="名称"
-        />
-        <a-button v-if="category.id" @click="category = { type: category.type }">取消</a-button>
-        <a-button type="primary" @click="add">保存</a-button>
-      </div>
-      <template v-if="category.type === 'subject'">
-        <strong>题库可见范围</strong>
-        <a-select
-          v-model:value="category.audience"
-          mode="multiple"
-          allow-clear
-          option-filter-prop="label"
-          placeholder="选择班级，可多选"
-          :options="audienceOptions"
-        />
-        <small v-if="legacy">保存后仅对所选班级开放，今后新增班级需手动勾选。</small>
-        <small>留空时学生不可见，关联考试也会隐藏。</small>
-      </template>
-      <div
-        class="row between"
-        v-for="x in s.bank.categories.filter(
-          (c) =>
-            c.type === category.type &&
-            (c.type === 'subject' || c.subject === s.subject),
-        )"
-      >
-        <div class="grow">
-          <strong>{{ x.name }}</strong>
-          <div v-if="x.type === 'subject'">{{ audienceLabel(x) }}</div>
-        </div>
-        <div>
-          <a-button @click="editCategory(x)">{{ x.type === 'subject' ? '编辑范围与名称' : '改名' }}</a-button
-          ><a-popconfirm
-            title="确认删除？"
-            @confirm="s.act('category', { ...x, remove: true })"
-            ><a-button danger>删除</a-button></a-popconfirm
-          >
-        </div>
-      </div>
-    </div>
+    <BankCategories v-if="tab === '分类'" @open="openBank" />
     <div v-else-if="tab === '题目'" class="card stack">
       <Filter :f="f" />
       <div class="row">
@@ -399,7 +321,7 @@ function attach(e) {
             :value="s.subject || undefined"
             @change="(v) => (s.subject = v)"
             :disabled="busy || !!pages.length"
-            :options="opts(s.subjects)"
+            :options="s.subjectOptions"
           /><input
             multiple type="file"
             :disabled="busy || !s.subject || !!pages.length"
@@ -413,6 +335,7 @@ function attach(e) {
           <a :href="base + 'questions.docx'" download>下载 Word 模板</a>
           <strong v-if="busy">正在读取文件…</strong>
         </div>
+        <small v-if="pages.length">确认入库或清空预览后可切换科目。</small>
         <div class="row" v-if="pages.length">
           <strong>{{ processing ? "MiMo 正在处理" : remaining.length ? "等待处理" : "请核对题目" }} · {{ pages.length - remaining.length }}/{{ pages.length }} 批</strong>
           <span>识别 {{ rows.length }} 题 · 已生成解析 {{ reviewed }} 题 · 重复 {{ rows.filter(q => q.duplicate).length }} 题</span>

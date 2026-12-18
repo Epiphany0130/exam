@@ -2,7 +2,7 @@
 import { computed, ref, onUnmounted } from "vue";
 import { message } from "ant-design-vue";
 import { Timer, Swords, Trophy } from "lucide-vue-next";
-import { use, opts, type Row } from "./store";
+import { use, type Row } from "./store";
 import { choice } from "./rules";
 import Rich from "./Rich.vue";
 const emit = defineEmits(["back", "active"]);
@@ -153,7 +153,7 @@ const seconds = computed(() =>
         同时开赛，180 秒独立答 10
         题。答对多者胜，同分比用时。单选和判断点选即提交。
       </p>
-      <a-select v-model:value="subject" :options="opts(s.subjects)" />
+      <a-select v-model:value="subject" :options="s.subjectOptions" />
       <a-button
         type="primary"
         :disabled="!subject || pending"

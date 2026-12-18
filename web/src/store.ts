@@ -59,6 +59,17 @@ export const use = defineStore("passup", {
   }),
   getters: {
     subjects: (s) => s.bank.categories.filter((c) => c.type === "subject"),
+    subjectOptions(): { value: string; label: string }[] {
+      return this.subjects.map(x => {
+        const same = this.subjects.filter(y => y.name === x.name);
+        if (!this.me.admin || same.length === 1) return { value: x.id, label: x.name };
+        const scope = (bank: Row) => this.groups.filter(g => bank.audience?.includes(g.id))
+          .map(g => g.name).join("、") || "未分配";
+        const label = scope(x);
+        const suffix = same.some(y => y.id !== x.id && scope(y) === label) ? " · " + x.id.slice(0, 6) : "";
+        return { value: x.id, label: x.name + " · " + label + suffix };
+      });
+    },
     cats:
       (s) =>
       (type, subject = s.subject) =>

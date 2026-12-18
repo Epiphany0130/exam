@@ -8,7 +8,7 @@ const s = use(),
     <a-select
       :value="s.subject || undefined"
       placeholder="选择科目"
-      :options="opts(s.subjects)"
+      :options="s.subjectOptions"
       @change="
         (v) => {
           s.subject = v;

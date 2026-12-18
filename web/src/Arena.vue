@@ -14,7 +14,7 @@ import {
   Check,
 } from "lucide-vue-next";
 import { message } from "ant-design-vue";
-import { use, api, opts, type Row } from "./store";
+import { use, api, type Row } from "./store";
 import { choice, milestones } from "./rules";
 import Race from "./Race.vue";
 import Rich from "./Rich.vue";
@@ -227,7 +227,7 @@ async function copy(id: string) {
         <p>
           各自选时间答题，最多 10 题。交卷后分享挑战码，答对多者胜，同分比用时。
         </p>
-        <a-select v-model:value="subject" :options="opts(s.subjects)" />
+        <a-select v-model:value="subject" :options="s.subjectOptions" />
         <a-button
           type="primary"
           :disabled="!subject"

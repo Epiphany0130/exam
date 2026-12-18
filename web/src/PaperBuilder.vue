@@ -202,7 +202,7 @@ async function save(published: boolean) {
             <label>考试科目</label
             ><a-select
               :value="f.subject"
-              :options="opts(s.subjects)"
+              :options="s.subjectOptions"
               :placeholder="s.subjects.length ? '请选择科目' : '请先添加科目'"
               @change="changeSubject"
             />
