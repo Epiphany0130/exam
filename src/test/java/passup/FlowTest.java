@@ -422,6 +422,9 @@ class FlowTest {
         .s("result")
     );
     copy.put("keep", true);
+    assertEquals("请先生成解析", imports.confirm(admin.s("token"), body)
+        .rows("items").getFirst().s("result"));
+    copy.put("explanation", "答案依据");
     imports.confirm(admin.s("token"), body);
     imports.confirm(admin.s("token"), body);
     assertEquals(

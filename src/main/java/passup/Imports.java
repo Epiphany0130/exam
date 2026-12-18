@@ -70,6 +70,7 @@ class Imports {
         "重复";
       else {
         try {
+          check(!row.s("explanation").isBlank(), "请先生成解析");
           D q = study.validate(row);
           q.remove("id");
           db.save("question", q.add("created", System.currentTimeMillis()));
