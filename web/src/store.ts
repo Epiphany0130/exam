@@ -2,7 +2,7 @@ import { h } from "vue";
 import { defineStore } from "pinia";
 import { message, Modal } from "ant-design-vue";
 export type Row = Record<string, any>;
-export const types = ["单选", "多选", "判断", "填空", "简答"],
+export const types = ["单选", "多选", "判断", "填空", "计算", "简答"],
   levels = ["简单", "中等", "困难"];
 export const when = (t) =>
   new Date(t).toLocaleString("zh-CN", { hour12: false });

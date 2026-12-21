@@ -19,11 +19,12 @@ class Study {
     "多选",
     "判断",
     "填空",
+    "计算",
     "简答"
   );
 
   static boolean subjective(D q) {
-    return Set.of("填空", "简答").contains(q.s("type"));
+    return Set.of("填空", "计算", "简答").contains(q.s("type"));
   }
 
   static String normalized(String value) {
