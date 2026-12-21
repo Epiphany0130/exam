@@ -21,13 +21,27 @@ class Roster {
     return !no.equalsIgnoreCase("admin") && no.matches("[a-zA-Z0-9_-]{1,64}");
   }
 
+  // Existing class labels may include a space before the year and class number.
+  private static List<String> classKey(String parent, String name) {
+    return List.of(parent, name.replaceAll("[\\s\\p{Zs}]+(?=[0-9]{4}$)", ""));
+  }
+
   static D apply(Records db, List<D> rows, boolean confirm) {
     check(!rows.isEmpty(), "名单为空");
     var existing = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
     for (D u : db.all("user")) existing.add(Api.number(u));
     var seen = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
     var result = new ArrayList<D>();
-    var groups = db.all("group");
+    var majors = new HashMap<String, String>();
+    var classes = new HashMap<List<String>, String>();
+    if (confirm) for (var g : db.all("group")) {
+      if (g.s("type").equals("major"))
+        majors.putIfAbsent(g.s("name"), g.req("id"));
+      if (g.s("type").equals("class"))
+        classes.putIfAbsent(classKey(g.s("parent"), g.s("name")), g.req("id"));
+    }
+    if (majors.containsKey("计算机科学与技术"))
+      majors.putIfAbsent("计算机科学", majors.get("计算机科学与技术"));
     for (var row : rows) {
       String no = row.s("studentId");
       String status = !valid(no)
@@ -50,18 +64,20 @@ class Roster {
           "balance",
           0
         );
-        for (var major : groups)
-          if (
-            major.s("type").equals("major") &&
-            major.s("name").equals(row.s("majorName"))
-          ) {
-            u.put("major", major.s("id"));
-            for (var group : groups)
-              if (
-                group.s("parent").equals(major.s("id")) &&
-                group.s("name").equals(row.s("className"))
-              ) u.put("group", group.s("id"));
+        String majorName = row.s("majorName");
+        String className = row.s("className");
+        if (!majorName.isBlank()) {
+          String parent = majors.computeIfAbsent(majorName, name ->
+            db.save("group", new D("type", "major", "name", name)).req("id")
+          );
+          u.put("major", parent);
+          if (!className.isBlank()) {
+            String group = classes.computeIfAbsent(classKey(parent, className), key ->
+              db.save("group", new D("type", "class", "parent", parent, "name", className)).req("id")
+            );
+            u.put("group", group);
           }
+        }
         db.save("user", u);
         status = "已导入";
       }

@@ -47,6 +47,7 @@ async function importRoster() {
   try {
     roster.value = (await api("importRoster", { rows: roster.value })).items;
     imported.value = true;
+    s.groups = (await api("groups")).items;
     users.value = (await api("users")).items;
   } finally {
     uploading.value = false;
@@ -170,6 +171,7 @@ async function credit() {
       <p>
         支持 Excel 和 UTF-8
         CSV。首行需包含学号，建议将学号列设为文本。可附真实姓名、专业和班级。
+        确认导入时自动创建缺少的专业及其班级。填写班级时请同时填写专业，否则无法分班。
       </p>
       <p>
         初始账号和密码均为学号。首次登录需设置新密码并补齐资料，无需邀请码。

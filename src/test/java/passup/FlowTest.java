@@ -808,6 +808,40 @@ class FlowTest {
   }
 
   @Test
+  void rosterCreatesAndReusesClassesOnlyForNewStudents() {
+    String major = call(admin, "group", "type", "major", "name", "计算机科学与技术").req("id");
+    String group = call(admin, "group", "type", "class", "parent", major, "name", "计科本 2401").req("id");
+    var rows = List.of(
+      new D("studentId", "rosterA", "majorName", "计算机科学", "className", "计科本2401"),
+      new D("studentId", "rosterB", "majorName", "工业设计", "className", "一班"),
+      new D("studentId", "rosterC", "majorName", "工业设计", "className", "一班"),
+      new D("studentId", "rosterD", "majorName", "计算机科学与技术", "className", "一班"),
+      new D("studentId", "rosterD", "majorName", "重复"),
+      new D("studentId", "!", "majorName", "无效"),
+      new D("studentId", "rosterE", "majorName", "物联网"),
+      new D("studentId", "rosterF", "className", "孤立班级")
+    );
+    int before = db.all("group").size();
+    call(admin, "previewRoster", "rows", rows);
+    assertEquals(before, db.all("group").size());
+    call(admin, "importRoster", "rows", rows);
+    call(admin, "importRoster", "rows", rows);
+    assertEquals(before + 4, db.all("group").size());
+    var users = new java.util.HashMap<String, D>();
+    for (var u : db.all("user")) users.put(Api.number(u), u);
+    assertEquals(group, users.get("rosterA").req("group"));
+    var b = users.get("rosterB");
+    assertTrue(b.yes("pending"));
+    assertEquals("工业设计", db.get("group", b.req("major")).req("name"));
+    assertEquals(b.req("major"), db.get("group", b.req("group")).req("parent"));
+    assertEquals(b.req("group"), users.get("rosterC").req("group"));
+    assertNotEquals(b.req("group"), users.get("rosterD").req("group"));
+    assertEquals(major, users.get("rosterD").req("major"));
+    assertEquals("物联网", db.get("group", users.get("rosterE").req("major")).req("name"));
+    assertFalse(users.get("rosterF").containsKey("group"));
+  }
+
+  @Test
   void P01_roster() {
     var me = call(student, "me");
     String no = "00123456";
