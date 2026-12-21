@@ -132,7 +132,7 @@ hr {
   --card: #141414;
   --soft: #212121;
   --ink: #f5f5f5;
-  --quiet: #b0b0b0;
+  --quiet: #c4c4c4;
   --line: #333333;
   --mint: #292929;
   --green: #e5e5e5;
@@ -1264,6 +1264,66 @@ img {
 .member-table .commands .ant-btn:hover,
 .question-data .ant-btn:hover {
   text-decoration: underline;
+}
+// Ant Design mounts dialogs and dropdowns outside .shell.
+body:has(.shell.dark) {
+  .ant-modal:not(.ant-modal-confirm),
+  .ant-drawer-content {
+    --quiet: #c4c4c4;
+    color: #f5f5f5;
+
+    .ok {
+      color: #72d7b0;
+    }
+    .bad {
+      color: #ffa59a;
+    }
+  }
+
+  :is(.shell.dark, .ant-modal:not(.ant-modal-confirm), .ant-drawer-content, .ant-popover) {
+    .ant-btn-default:not(.ant-btn-dangerous, .correct, .incorrect):enabled:is(:hover, :active),
+    .ant-btn-link:not(.ant-btn-dangerous):enabled:is(:hover, :active) {
+      color: #fff;
+    }
+    .ant-btn:disabled,
+    .ant-radio-wrapper-disabled,
+    .ant-radio-disabled + span,
+    .ant-radio-button-wrapper-disabled,
+    .ant-checkbox-disabled + span,
+    .ant-select-disabled .ant-select-selector,
+    .ant-input-number-disabled input,
+    .ant-input:disabled {
+      color: #b8b8b8;
+    }
+    .ant-input:disabled,
+    .ant-input-number-disabled input,
+    .pick:disabled {
+      -webkit-text-fill-color: currentColor;
+    }
+    textarea.ant-input:disabled {
+      color: #f5f5f5;
+    }
+    .ant-select-selection-placeholder,
+    input::placeholder,
+    textarea::placeholder {
+      color: #b8b8b8;
+    }
+    .answer-sheet .ant-btn.correct {
+      color: #98e8a5;
+    }
+    .answer-sheet .ant-btn.incorrect {
+      color: #ffb4ac;
+    }
+  }
+
+  .ant-select-item-option-disabled,
+  .ant-picker-cell:not(.ant-picker-cell-in-view),
+  .ant-picker-cell-disabled {
+    color: #ababab;
+  }
+  .ant-picker-today-btn {
+    color: #e5e5e5;
+  }
 }
 .dark .focus-panel {
   background: var(--card);
