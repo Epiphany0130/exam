@@ -140,9 +140,13 @@ class Study {
     return m != null ? m : new D("id", key, "owner", uid, "question", q);
   }
 
+  static String blankText(String value) {
+    return value.strip().replaceAll("([$]{1,2})([^$]+)\\1", "$2").strip();
+  }
+
   static boolean matchesBlank(String answer, String value) {
     return !value.isBlank() && Arrays.stream(answer.split("[；;]"))
-      .anyMatch(option -> option.strip().equals(value.strip()));
+      .anyMatch(option -> option.strip().equals(value.strip()) || blankText(option).equals(blankText(value)));
   }
 
   // Only the last three attempts can affect membership after a correction.

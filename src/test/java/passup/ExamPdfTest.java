@@ -29,6 +29,19 @@ class ExamPdfTest {
     assertThrows(ResponseStatusException.class, () -> ExamPdf.verify(groups.getLast(), List.of(q)));
   }
 
+  @Test void worksheetsKeepContinuationsWithTheStartingPage() {
+    var groups = ExamPdf.group(List.of(page("一、选择题\n1.问题\n2.跨页题"),
+      page("A.甲 B.乙\n3.下一题\n二、填空题\n1.填空"), page("2.另一个填空")));
+    assertTrue(groups.getFirst().yes("continuation"));
+    assertEquals(2, groups.getFirst().list("pictures").size());
+    assertEquals(1, groups.get(1).list("pictures").size());
+    assertEquals(List.of("选择题3","填空题1"), groups.get(1).list("numbers"));
+    ExamPdf.verify(groups.get(1), List.of(new D("number", 3), new D("number", 1)));
+    assertThrows(ResponseStatusException.class, () -> ExamPdf.verify(groups.get(1), List.of()));
+    assertThrows(ResponseStatusException.class, () ->
+      ExamPdf.verify(groups.get(1), List.of(new D("number", 2), new D("number", 1))));
+  }
+
   @Test void keepsUnrecognizedPagesIntact() {
     var pages = List.of(page("题量：2\n1. (单选题, 1 分)题干\n正确答案:A"));
     assertSame(pages, ExamPdf.group(pages));

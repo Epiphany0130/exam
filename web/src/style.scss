@@ -570,12 +570,37 @@ img {
   color: var(--red);
 }
 .rich {
-  overflow: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
   line-height: 1.85;
 }
 .rich p {
   font-size: inherit;
   color: inherit;
+}
+.rich p + p {
+  margin-top: .65em;
+}
+.rich .katex {
+  font-size: 1.12em;
+  overflow-wrap: normal;
+}
+.rich .katex-display {
+  margin: .35em 0;
+  padding: .35em .15em;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.rich .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+}
+.feedback-box .rich .katex-display {
+  background: var(--soft);
+  border-radius: 8px;
+  padding: .55em .65em;
 }
 .rich pre {
   white-space: pre-wrap;

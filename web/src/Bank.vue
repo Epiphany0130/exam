@@ -81,6 +81,7 @@ async function save() {
   if (original && (original.answer !== d.answer || original.title !== d.title ||
       original.type !== d.type || original.options?.join("\n") !== d.options.join("\n")))
     delete d.answerMismatch;
+  if (current.value && current.value.answer !== d.answer) d.generatedAnswer = false;
   if (current.value) current.value.answerMismatch = d.answerMismatch;
   if (current.value) Object.assign(current.value, d);
   else await s.act("question", d);
@@ -149,7 +150,7 @@ function appendRow(q: Row, index: number) {
   q.duplicate ||= rows.value.some((x) => signature(x) === signature(q));
   q.source = index;
   rows.value.push(q);
-  if (!pages.value[index].direct) q.selected = !!q.answer && !q.answerMismatch && !q.duplicate;
+  if (!pages.value[index].direct) q.selected = !!q.answer && !q.generatedAnswer && !q.answerMismatch && !q.duplicate;
   if (pages.value[index].direct) {
     q.duplicate ||= s.bank.questions.some(x => x.subject === s.subject && signature(x) === signature(q));
     q.selected = !q.duplicate;
@@ -388,17 +389,20 @@ function attach(e) {
                 v-model:checked="q.selected"
                 :disabled="q.result === '已入库'"
                 @change="idx = q.source"
-                >{{ q.title }}</a-checkbox
+                ><Rich :text="q.title" /></a-checkbox
               >
               <p>
                 {{ pages[q.source].source }} · {{ q.chapterName }} ·
                 {{ q.tagNames?.join(" / ") }} · {{ q.result }}
               </p>
-              <div v-for="(option, i) in q.options" :key="i">{{ String.fromCharCode(65 + Number(i)) }}. {{ option }}</div>
-              <strong>答案　{{ q.answer || "待补充" }}</strong>
-              <div v-if="q.explanation">解析　{{ q.explanation }}</div>
+              <div class="row" v-for="(option, i) in q.options" :key="i">
+                {{ String.fromCharCode(65 + Number(i)) }}. <Rich :text="option" />
+              </div>
+              <div class="row"><strong>答案</strong><Rich :text="q.answer || '待补充'" /></div>
+              <div v-if="q.explanation" class="row">解析　<Rich :text="q.explanation" /></div>
               <small v-else>{{ q.duplicate ? "重复题默认跳过，如需保留请补充解析" : "等待生成解析" }}</small>
               <b class="bad" v-if="!q.answer">缺少原答案，请手动补充</b
+              ><b class="bad" v-else-if="q.generatedAnswer">原文未提供答案，AI 已补全，请核对后勾选</b
               ><b class="bad" v-else-if="q.answerMismatch"
                 >AI 解答与预设答案不一致，已保留原答案</b
               ><a-checkbox
@@ -475,16 +479,21 @@ function attach(e) {
           placeholder="选项，每行一项，不带字母"
           v-model:value="draft.lines"
         />
+        <template v-if="draft.type.endsWith('选') && draft.lines">
+          <Rich v-for="(line, i) in draft.lines.split('\n')" :key="i" :text="line" />
+        </template>
         <b v-if="draft.answerMismatch" class="bad">AI 解答与预设答案不一致，请核对</b>
         <a-textarea
           placeholder="答案，选择用 A 或 AC，判断 A 对 B 错"
           v-model:value="draft.answer"
         />
+        <Rich v-if="draft.answer" :text="draft.answer" />
         <a-textarea
-          placeholder="解析"
+          placeholder="解析支持 Markdown，行内公式用 $...$，独立公式用 $$...$$"
           :rows="3"
           v-model:value="draft.explanation"
-        /></div
+        />
+        <Rich v-if="draft.explanation" :text="draft.explanation" /></div
     ></a-modal>
   </div>
 </template>

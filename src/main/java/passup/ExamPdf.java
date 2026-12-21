@@ -13,10 +13,49 @@ final class ExamPdf {
     "(?ms)^一\\.\\h*单选题（[\\d.]+\\h*分）.*?考试详情[^\\n]*\\n.*?查看详情\\Rhttps://mooc1\\.chaoxing\\.com/[^\\n]*");
   private static final Pattern COUNT = Pattern.compile("题量[:：]\\h*(\\d+)");
 
+  private static final Pattern NUMBER = Pattern.compile("(?m)^\\h*(\\d{1,3})[.．、](?!\\d)");
+  private static final Pattern SECTION = Pattern.compile("(?m)^\\h*[一二三四五六七八九十]+[、.．]\\h*([^\\r\\n]{1,12}题)");
+
+  // Only constrain ordinary worksheets when the text layer gives a coherent sequence.
+  static List<D> worksheet(List<D> pages) {
+    int last = 0;
+    String section = "";
+    List<D> result = new ArrayList<>();
+    for (D page : pages) {
+      var text = page.s("original");
+      var start = NUMBER.matcher(text);
+      var headings = SECTION.matcher(text);
+      boolean heading = headings.find();
+      List<String> numbers = new ArrayList<>();
+      while (start.find()) {
+        boolean reset = false;
+        while (heading && headings.start() < start.start()) {
+          section = headings.group(1);
+          reset = true;
+          heading = headings.find();
+        }
+        int n = Integer.parseInt(start.group(1));
+        if (n != last + 1 && !(reset && n == 1)) return pages;
+        if (numbers.isEmpty() && !reset && !result.isEmpty() && start.start() > 0) {
+          var prev = result.getLast();
+          var pics = new ArrayList<>(prev.list("pictures"));
+          pics.addAll(page.list("pictures"));
+          prev.add("pictures", pics, "continuation", true);
+        }
+        numbers.add(section + n);
+        last = n;
+      }
+      if (numbers.isEmpty()) return pages;
+      result.add(new D().add("original", text, "source", page.s("source"),
+        "pictures", page.list("pictures"), "numbers", numbers));
+    }
+    return result;
+  }
+
   static List<D> group(List<D> pages) {
     if (pages.isEmpty()) return pages;
     var count = COUNT.matcher(pages.getFirst().s("original"));
-    if (!count.find()) return pages;
+    if (!count.find()) return worksheet(pages);
     var text = new StringBuilder();
     int[] offsets = new int[pages.size()];
     for (int i = 0; i < pages.size(); i++) {
@@ -63,6 +102,14 @@ final class ExamPdf {
 
   static void verify(D batch, List<D> rows) {
     var answers = batch.list("answers");
+    var numbers = batch.list("numbers");
+    if (!numbers.isEmpty()) {
+      check(rows.size() == numbers.size(), "预计 " + numbers.size() + " 题，识别到 " + rows.size() + " 题，请重试本批");
+      for (int i = 0; i < rows.size(); i++) {
+        String expected = numbers.get(i).replaceFirst("^.*题", "");
+        check(expected.equals(rows.get(i).s("number")), "题号不符，预期第 " + expected + " 题，请重试本批");
+      }
+    }
     if (answers.isEmpty()) return;
     check(rows.size() == answers.size(), "识别题数不符，请重试本批");
     for (int i = 0; i < rows.size(); i++) {
