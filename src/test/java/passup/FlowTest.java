@@ -25,7 +25,36 @@ class FlowTest {
   @Autowired
   Records db;
 
+  @Autowired Study study;
+
   D admin, student;
+
+
+  @Test
+  void studentBanksRespectClassAndPrivateScope() throws Exception {
+    var me = call(student, "me");
+    var peer = new D("id", id(), "major", me.s("major"), "group", me.s("group"));
+    var other = peer.pick("id major").add("group", id());
+    var file = new org.springframework.mock.web.MockMultipartFile("file", "questions.xlsx", "",
+      java.nio.file.Files.readAllBytes(java.nio.file.Path.of("web/public/questions.xlsx")));
+    for (String scope : List.of("class", "private")) {
+      var result = imports.studentBank(student.s("token"), "高数", scope, file);
+      assertEquals(5, result.i("count"));
+      var bank = db.get("category", result.s("id"));
+      assertEquals(List.of(me.s("group")), bank.list("audience"));
+      assertEquals(me.s("id"), bank.s("uploader"));
+      assertTrue(study.allowed(me, bank));
+      assertEquals(scope.equals("class"), study.allowed(peer, bank));
+      assertFalse(study.allowed(other, bank));
+      assertTrue(call(admin, "bank").rows("categories").contains(bank));
+      assertEquals(5, call(student, "bank").rows("questions").stream()
+        .filter(q -> q.s("subject").equals(result.s("id"))).count());
+      if (scope.equals("private")) assertThrows(Exception.class, () ->
+        call(admin, "category", "type", "subject", "id", result.s("id"),
+          "name", "共享", "audience", List.of(other.s("group"))));
+    }
+    assertThrows(Exception.class, () -> imports.upload(student.s("token"), file));
+  }
 
   D call(D user, String action, Object... pairs) {
     return api.run(user.s("token"), action, new D(pairs));

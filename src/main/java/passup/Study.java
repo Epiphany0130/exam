@@ -93,6 +93,7 @@ class Study {
   boolean allowed(D u, D c) {
     if (u.yes("admin")) return true;
     if (c == null || !"subject".equals(c.s("type"))) return false;
+    if (c.yes("privateOnly")) return u.s("id").equals(c.req("uploader"));
     var audience = c.list("audience");
     return audience.contains(u.s("major")) || audience.contains(u.s("group"));
   }
@@ -296,7 +297,10 @@ class Study {
         if (!p.s("id").isEmpty()) {
           D old = db.get("category", p.s("id"));
           check(old.s("type").equals(type), "分类类型不匹配");
-          if (type.equals("subject")) old.putAll(p.pick("audience"));
+          if (old.yes("privateOnly")) {
+            check(!p.containsKey("audience") || old.list("audience").equals(p.list("audience")),
+              "个人题库不能共享或调整班级");
+          } else if (type.equals("subject")) old.putAll(p.pick("audience"));
           if (p.yes("remove")) {
             String key = p.s("id");
             check(
@@ -359,7 +363,7 @@ class Study {
           "categories",
           admin ? categories : categories.stream()
             .filter(c -> visible.contains(c.s("type").equals("subject") ? c.s("id") : c.s("subject")))
-            .map(c -> c.pick("id name type subject")).toList(),
+            .map(c -> c.pick("id name type subject privateOnly")).toList(),
           "questions",
           admin
             ? qs

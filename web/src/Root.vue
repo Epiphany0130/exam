@@ -7,6 +7,7 @@ import zhCN from "ant-design-vue/es/locale/zh_CN";
 import { theme, message } from "ant-design-vue";
 import {
   BookOpen,
+  BookPlus,
   ClipboardList,
   ChartNoAxesColumn,
   UserRound,
@@ -23,6 +24,7 @@ const s = use(),
   route = useRoute(),
   router = useRouter();
 const pages: any = {
+  upload: defineAsyncComponent(() => import("./UploadBank.vue")),
   study: defineAsyncComponent(() => import("./Study.vue")),
   exam: defineAsyncComponent(() => import("./Exam.vue")),
   stats: defineAsyncComponent(() => import("./Stats.vue")),
@@ -44,6 +46,7 @@ const nav = computed<any[][]>(() =>
         ["exam", "考试", ClipboardList],
         ["stats", "统计", ChartNoAxesColumn],
         ["account", "我的", UserRound],
+        ["upload", "添加题库", BookPlus],
       ],
 );
 const page = computed(
@@ -301,7 +304,7 @@ async function auth() {
               <button
                 v-for="[key, label, icon] in nav"
                 :key="key"
-                :class="{ active: page === key }"
+                :class="{ active: page === key, addBank: key === 'upload' }"
                 :aria-current="page === key ? 'page' : undefined"
                 @click="router.push('/' + key)"
               >

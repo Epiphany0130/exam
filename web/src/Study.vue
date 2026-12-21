@@ -127,6 +127,7 @@ const progress = computed(() => {
     const done = qs.filter((q) => attempted.has(q.id)).length;
     return {
       ...x,
+      name: x.name + (x.privateOnly ? " · 仅自己可见" : ""),
       done,
       total: qs.length,
       percent: qs.length ? Math.round((done * 100) / qs.length) : 0,
@@ -392,7 +393,8 @@ onUnmounted(() => {
         <div v-else class="focus-panel no-subjects">
           <Books />
           <h2>暂无练习科目</h2>
-          <p>请联系管理员为你的专业或班级分配科目</p>
+          <p>可以自己上传 Excel 题库，也可以联系管理员分配科目</p>
+          <button class="focus-action" @click="router.push('/upload')">添加题库</button>
           <button class="focus-action" @click="s.refresh()">
             刷新科目 <RotateCcw :size="15" />
           </button>

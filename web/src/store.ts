@@ -62,12 +62,13 @@ export const use = defineStore("passup", {
     subjectOptions(): { value: string; label: string }[] {
       return this.subjects.map(x => {
         const same = this.subjects.filter(y => y.name === x.name);
-        if (!this.me.admin || same.length === 1) return { value: x.id, label: x.name };
+        const name = x.name + (x.privateOnly ? (this.me.admin ? " · 仅 " + x.uploaderName + " 可见" : " · 仅自己可见") : "");
+        if (!this.me.admin || same.length === 1) return { value: x.id, label: name };
         const scope = (bank: Row) => this.groups.filter(g => bank.audience?.includes(g.id))
           .map(g => g.name).join("、") || "未分配";
         const label = scope(x);
         const suffix = same.some(y => y.id !== x.id && scope(y) === label) ? " · " + x.id.slice(0, 6) : "";
-        return { value: x.id, label: x.name + " · " + label + suffix };
+        return { value: x.id, label: name + " · " + label + suffix };
       });
     },
     cats:

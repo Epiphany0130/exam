@@ -1604,3 +1604,17 @@ body.passup-dark {
     }
   }
 }
+
+.student nav button.addBank {
+  color: var(--green);
+  background: var(--mint);
+  font-weight: 650;
+  &.active, &:hover {
+    background: #008564;
+    color: white;
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .student .appbar nav button { padding-inline: 6px; gap: 5px; }
+  .student .profile > span:not(.avatar), .student .profile > svg { display: none; }
+}

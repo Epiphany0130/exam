@@ -23,7 +23,7 @@ function scope(x: Row) {
   const ids = assigned(x);
   return classOptions.value.filter(g => ids.includes(g.value)).map(g => g.label).join("、") || "未分配，仅管理员可见";
 }
-const available = computed(() => s.subjectOptions.filter(x => !banks.value.some(b => b.id === x.value)));
+const available = computed(() => s.subjectOptions.filter(x => !banks.value.some(b => b.id === x.value) && !s.subjects.find(b => b.id === x.value)?.privateOnly));
 const selected = computed(() => s.subjects.find(x => x.id === subject.value));
 const source = computed(() => s.subjects.find(x => x.id === draft.value?.id));
 const legacy = computed(() => s.groups.some(g => g.type === "major" && source.value?.audience?.includes(g.id)));
@@ -87,13 +87,15 @@ async function remove(x: Row) {
       <div class="grow">
         <strong>{{ x.name }}</strong>
         <template v-if="type === 'subject'">
+          <b v-if="x.privateOnly"> · 仅上传者可见</b>
+          <span v-if="x.uploader"> · {{ x.uploaderName }} 上传</span>
           <span class="muted">　{{ s.bank.questions.filter(q => q.subject === x.id).length }} 题</span>
           <div>{{ assigned(x).length > 1 ? '共享 · ' : '' }}{{ scope(x) }}</div>
         </template>
       </div>
       <div class="row">
         <a-button v-if="type === 'subject'" @click="emit('open', x.id)">查看题目</a-button>
-        <a-button @click="edit(x)">{{ type === 'subject' ? '编辑班级与名称' : '改名' }}</a-button>
+        <a-button @click="edit(x)">{{ type === 'subject' && !x.privateOnly ? '编辑班级与名称' : '改名' }}</a-button>
         <a-popconfirm :title="type === 'subject' ? '删除整个题库？仅解除班级关联请编辑班级。' : '确认删除？'" @confirm="remove(x)">
           <a-button danger>删除</a-button>
         </a-popconfirm>
@@ -111,7 +113,8 @@ async function remove(x: Row) {
           <small>保留原班级，共用同一份题目、章节和知识点。</small>
         </template>
         <template v-else>
-          <template v-if="type === 'subject'">
+          <small v-if="draft.privateOnly">仅上传者和管理员可见，不能共享。</small>
+          <template v-else-if="type === 'subject'">
             <strong>关联班级</strong>
             <a-select mode="multiple" v-model:value="draft.audience" allow-clear option-filter-prop="label"
               placeholder="选择班级，可多选" :options="classOptions" />

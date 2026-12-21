@@ -100,6 +100,10 @@ class Imports {
   }
 
   List<D> read(MultipartFile file) throws Exception {
+    return read(file, false);
+  }
+
+  List<D> read(MultipartFile file, boolean student) throws Exception {
     String name = Objects.requireNonNull(
       file.getOriginalFilename()
     ).toLowerCase(Locale.ROOT);
@@ -169,21 +173,35 @@ class Imports {
       } else if (name.endsWith(".xls") || name.endsWith(".xlsx")) {
         try (var book = WorkbookFactory.create(in)) {
           DataFormatter formatter = new DataFormatter();
+          int rows = 0, chars = 0;
           for (Sheet sheet : book) {
+            if (student) check(book.getAllPictures().isEmpty() && sheet.getRow(0) != null,
+              "请移除嵌入图片，确保每张表第一行都是模板表头");
             if (book.getAllPictures().isEmpty() && sheet.getRow(0) != null) {
               var data = new ArrayList<List<String>>();
               int next = 0;
               for (Row row : sheet) {
+                if (student) {
+                  check(row.getRowNum() <= 10000 && row.getLastCellNum() <= 100, "请清理多余的行和列");
+                  if (row.getRowNum() > 0) check(++rows <= 1000, "每次最多导入 1000 行，请拆分文件");
+                  for (Cell cell : row) check(cell.getCellType() != CellType.FORMULA,
+                    "第 " + (row.getRowNum() + 1) + " 行含 Excel 公式，请改为文本");
+                }
                 while (next++ < row.getRowNum()) data.add(List.of());
                 var cells = new ArrayList<String>();
                 for (int j = 0; j < Math.max(10, row.getLastCellNum()); j++)
                   cells.add(formatter.formatCellValue(row.getCell(j)).strip());
                 while (cells.size() > 10 && cells.getLast().isBlank()) cells.removeLast();
+                if (student) {
+                  chars += cells.stream().mapToInt(String::length).sum();
+                  check(chars <= 500000, "文字过多，请拆分文件");
+                }
                 data.add(cells);
                 if (row.getRowNum() == 0 && !QuestionTable.HEADER.equals(cells)) break;
               }
               if (QuestionTable.read(pages, sheet.getSheetName(), data)) continue;
             }
+            check(!student, sheet.getSheetName() + " 表头不符，请使用下载的 Excel 模板");
             var text = new StringBuilder();
             for (Row row : sheet) {
               text.append(row.getRowNum() + 1).append(" | ");
@@ -234,18 +252,64 @@ class Imports {
     @RequestParam MultipartFile file
   ) throws Exception {
     admin(token);
+    return Api.items(excel(file, false));
+  }
+
+  List<D> excel(MultipartFile file, boolean student) {
     String name = Objects.toString(file.getOriginalFilename(), "").toLowerCase(Locale.ROOT);
     check(name.endsWith(".xls") || name.endsWith(".xlsx"), "仅支持 Excel 文件（.xls、.xlsx）");
     List<D> pages;
     try {
-      pages = read(file);
+      pages = read(file, student);
+    } catch (org.springframework.web.server.ResponseStatusException ex) {
+      throw ex;
     } catch (Exception ex) {
       throw new org.springframework.web.server.ResponseStatusException(
         org.springframework.http.HttpStatus.BAD_REQUEST, "无法读取 Excel，请检查文件格式或是否加密");
     }
     for (D page : pages)
       check(page.containsKey("direct"), page.s("source") + "，请按 Excel 模板填写题型、题干、选项和答案，移除嵌入图片");
-    return Api.items(pages);
+    return pages;
+  }
+
+  @PostMapping("/api/import/student")
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public D studentBank(@RequestHeader("X-Session") String token, @RequestParam String name,
+      @RequestParam(defaultValue = "class") String visibility, @RequestParam MultipartFile file) {
+    var user = api.user(token);
+    check(!user.yes("admin"), "请使用管理员题库入口");
+    check(!name.isBlank() && name.strip().length() <= 60, "题库名称须为 1 至 60 个字符");
+    check(Set.of("class", "private").contains(visibility), "请选择可见范围");
+    check(file.getSize() <= 5 * 1024 * 1024, "文件不能超过 5 MB");
+    var questions = excel(file, true).stream().flatMap(page -> page.rows("direct").stream()).toList();
+    check(!questions.isEmpty(), "请在模板表头下填写题目");
+
+    db.lock();
+    var u = api.user(token);
+    check(u.s("group").equals(user.s("group")), "班级已变更，请刷新后重试");
+    api.organization(u);
+    var bank = db.save("category", new D("type", "subject", "name", name.strip(),
+      "audience", List.of(u.req("group")), "privateOnly", visibility.equals("private"),
+      "uploader", u.req("id"), "uploaderName", u.s("name")));
+    String subject = bank.req("id");
+    var chapters = new HashMap<String, String>();
+    var tags = new HashMap<String, String>();
+    long now = System.currentTimeMillis();
+    for (var q : questions) {
+      String chapter = q.s("chapterName").isEmpty() ? "" : chapters.computeIfAbsent(
+        q.s("chapterName"), key -> category(subject, "chapter", key));
+      var labels = q.list("tagNames").stream().distinct().toList();
+      check(labels.size() <= 30, q.s("location") + "，每题最多 30 个标签");
+      var ids = labels.stream().map(tag -> tags.computeIfAbsent(tag,
+        key -> category(subject, "tag", key))).toList();
+      db.save("question", study.validate(q.add("subject", subject, "chapter", chapter,
+        "tags", ids, "explanation", "")).add("created", now));
+    }
+    return new D("id", subject, "count", questions.size());
+  }
+
+  private String category(String subject, String type, String name) {
+    return db.save("category", new D("subject", subject, "type", type, "name", name)).req("id");
   }
 
   @PostMapping("/api/import/explain")
