@@ -269,7 +269,7 @@ onUnmounted(() => clearInterval(clock));
         v-model="values[i]"
       />
       <div
-        v-if="canScore && ['简答', '填空', '计算'].includes(q.type) && q.value"
+        v-if="canScore && ['简答', '填空', '计算', '编程'].includes(q.type) && q.value"
         class="row"
       >
         评分
