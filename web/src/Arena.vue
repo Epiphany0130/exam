@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted } from "vue";
+import { computed, ref, onMounted, onUnmounted } from "vue";
 import {
   Swords,
   Trophy,
@@ -16,6 +16,7 @@ import {
 import { message } from "ant-design-vue";
 import { use, api, type Row } from "./store";
 import { choice, milestones } from "./rules";
+import { announce } from "./achievements";
 import Race from "./Race.vue";
 import Rich from "./Rich.vue";
 const s = use(),
@@ -52,16 +53,32 @@ const icons = [
   Target,
   Flame,
   Library,
-  Flag,
-  Swords,
+  BookOpenCheck, Library, Target, Flame, Check, Flame,
+  Sprout, Crown, Library, Target, BookOpenCheck, Swords,
+  Flag, Swords,
 ];
 const wall = computed(() => !game.value && tab.value === "成就");
 const unlocked = computed(
   () => badges.value.filter((b) => b.n >= b.goal).length,
 );
 const letter = (i: number) => String.fromCharCode(65 + i);
+function updateGames(items: Row[]) {
+  games.value = items;
+  const key = "passup.pkWins." + s.me.id;
+  const previous = localStorage.getItem(key);
+  const wins = items.filter(g => g.result === "胜").length;
+  localStorage.setItem(key, String(wins));
+  if (previous !== null && wins > Number(previous))
+    announce(milestones([], Number(previous)), milestones([], wins));
+}
+onMounted(() => {
+  if (!s.me.admin) refresh().catch(() => {});
+});
+let request = 0;
 async function refresh() {
-  games.value = (await api("arena")).items;
+  const current = ++request;
+  const { items } = await api("arena");
+  if (current === request) updateGames(items);
 }
 async function show(name: string) {
   mode.value = "实时竞速";
@@ -94,7 +111,8 @@ async function submit() {
     });
     game.value = undefined;
     code.value = "";
-    games.value = [r, ...games.value.filter((g) => g.id !== r.id)];
+    request++;
+    updateGames([r, ...games.value.filter((g) => g.id !== r.id)]);
     message.success(r.host ? "已交卷，请分享挑战码" : "已交卷，查看战绩");
   } finally {
     busy.value = false;
@@ -216,6 +234,7 @@ async function copy(id: string) {
       <Race
         v-if="live && open"
         :key="'race-' + raceKey"
+        @finished="refresh"
         @active="inRoom = $event"
         @back="
           raceKey++;

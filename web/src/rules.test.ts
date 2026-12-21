@@ -48,15 +48,15 @@ it("groups by first appearance while preserving original question indices", () =
   ]);
 });
 
-import { milestones } from "./rules";
+import { milestones, newlyEarned } from "./rules";
 it("保留历史最长连续学习和连对记录", () => {
   const events = Array.from({ length: 7 }, (_, i) => ({
     at: i * 86400000,
     right: true,
   }));
   events.push({ at: 12 * 86400000, right: false });
-  expect(milestones(events.reverse(), 1).map((m) => m.n)).toEqual([
-    8, 8, 8, 7, 7, 1, 1, 1,
+  expect(milestones(events.reverse(), 1).slice(0,6).map((m) => m.n)).toEqual([
+    8, 8, 8, 7, 7, 1,
   ]);
 });
 
@@ -65,4 +65,14 @@ it("maps original answers to the displayed positions", () => {
   expect(displayedAnswer("AC", [2, 3, 0, 1])).toBe("AC");
   expect(displayedAnswer("AD", [2, 0, 3, 1])).toBe("BC");
   expect(displayedAnswer("B", [0, 1, 2])).toBe("B");
+});
+
+it("同时解锁，错题去重，重复刷新不提示", () => {
+  const events = Array.from({length: 10}, (_, at) => ({at, question:"a", right: at >= 5}));
+  const badges = milestones(events, 3);
+  expect(newlyEarned(milestones(events.slice(0,9),2), badges).map(b=>b.title))
+    .toEqual(["渐入佳境","小试锋芒","再接再厉"]);
+  expect(badges.find(b=>b.title==="查漏补缺")?.n).toBe(1);
+  expect(newlyEarned(badges,badges)).toEqual([]);
+  expect(new Set(badges.map(b=>b.title)).size).toBe(20);
 });

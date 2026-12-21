@@ -5,7 +5,7 @@ import { Timer, Swords, Trophy } from "lucide-vue-next";
 import { use, type Row } from "./store";
 import { choice } from "./rules";
 import Rich from "./Rich.vue";
-const emit = defineEmits(["back", "active"]);
+const emit = defineEmits(["back", "active", "finished"]);
 const s = use(),
   subject = ref(s.subject),
   code = ref(""),
@@ -77,6 +77,7 @@ function connect() {
     room.value = r.idle ? {} : r;
     emit("active", !!(r.code || r.result));
     if (r.result) {
+      emit("finished");
       closed = true;
       socket.close();
     }

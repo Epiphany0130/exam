@@ -9,7 +9,8 @@ import { use, api, opts, types, levels, type Row } from "./store";
 import Question from "./Question.vue";
 import { useRouter } from "vue-router";
 import { Drawer, message } from "ant-design-vue";
-import { streak } from "./rules";
+import { announce } from "./achievements";
+import { streak, milestones } from "./rules";
 import Books from "./Books.vue";
 import QuickIcon from "./QuickIcon.vue";
 import {
@@ -291,7 +292,22 @@ async function answer(right?: boolean) {
         right,
       });
     if (r.value !== round) return;
+    const previous = q.value.right;
     set(result);
+    const graded = q.value;
+    if (typeof graded.right === "boolean" && previous !== graded.right) {
+      const events = s.stats.events;
+      const before = milestones(events, 0);
+      // Mirror the grade until exit refreshes the server timestamps.
+      if (previous === undefined) {
+        events.push({ id: graded.eventId, question: graded.id, subject: graded.subject,
+          at: Date.now(), right: graded.right });
+      } else if (graded.eventId) {
+        const original = events.find(e => e.id === graded.eventId);
+        if (original) original.right = graded.right;
+      }
+      announce(before, milestones(events, 0));
+    }
     if (
       (["单选", "多选", "判断"].includes(q.value.type) || s.me.auto) &&
       !sheetOpen.value &&
