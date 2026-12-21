@@ -63,7 +63,7 @@ final class QuestionTable {
           "pictures", List.of(), "direct", questions);
         pages.add(batch);
       }
-      questions.add(q);
+      questions.add(q.add("location", source));
       batch.add("original", batch.s("original") + "\n" + line);
     }
     return true;

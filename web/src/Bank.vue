@@ -94,12 +94,7 @@ function openBank(id: string) {
   search.value = "";
   tab.value = "题目";
 }
-const pause = ref(false);
-const processing = ref(false);
-const remaining = computed(() => pages.value.map((_, i) => i)
-  .filter(i => pages.value[i].status !== "已识别"));
-const failed = computed(() => pages.value.filter(p => p.status === "处理失败").length);
-const expected = computed(() => pages.value.reduce((n, p) => n + (p.answers?.length || 0), 0));
+const filename = ref("")
 async function upload(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -112,6 +107,8 @@ async function upload(e: Event) {
     data.append("file", file);
     const { items: next } = await api("import/file", data);
     if (!next.length) return message.warning("未找到题目，请检查文件内容");
+    filename.value = file.name;
+    batch.value = {};
     pages.value = next;
     idx.value = 0;
     rows.value = [];
@@ -153,64 +150,16 @@ function appendRow(q: Row, index: number) {
     q.selected = !q.duplicate;
   }
 }
-async function parse(indices: number[]) {
-  if (busy.value) return;
-  pause.value = false;
-  processing.value = busy.value = true;
-  let cursor = 0;
-  async function worker() {
-    while (!pause.value && cursor < indices.length) {
-      const index = indices[cursor++];
-      const page = pages.value[index];
-      if (!page.direct && page.status === "已识别") continue;
-      idx.value = index;
-      page.status = "识别中";
-      page.error = "";
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          if (page.direct) {
-            const pending = rows.value.filter(q => q.source === index && !q.explanation && !q.duplicate && q.result !== "已入库");
-            if (pending.length) {
-              const result = await api("import/explain", { rows: pending });
-              pending.forEach((q, i) => q.explanation = result.items[i]);
-            }
-          } else {
-            const result = await api("import/parse", { ...page, subject: s.subject });
-            for (const q of result.items) appendRow(q, index);
-          }
-          page.status = "已识别";
-          break;
-        } catch (error) {
-          if (!attempt && !pause.value) {
-            page.status = "自动重试中";
-            await new Promise(resolve => setTimeout(resolve, 1800));
-            if (!pause.value) continue;
-          }
-          page.error = error instanceof Error ? error.message : "请求失败";
-          page.status = "处理失败";
-          break;
-        }
-      }
-    }
-  }
-  try {
-    await Promise.all(Array.from({ length: Math.min(3, indices.length) }, worker));
-    rows.value.sort((a, b) => a.source - b.source);
-  } finally {
-    processing.value = busy.value = false;
-  }
-}
 const selected = computed(() =>
   rows.value.filter((x) => x.selected && x.result !== "已入库"),
 );
-const reviewed = computed(() => rows.value.filter(q => q.explanation?.trim()).length);
-const missing = computed(() => selected.value.some(q => !q.explanation?.trim() || !q.answer?.trim()));
-const canConfirm = computed(() => !busy.value && remaining.value.length === 0 && selected.value.length > 0 && !missing.value);
+const missing = computed(() => selected.value.some(q => !q.answer?.trim() || !q.title?.trim()));
+const saved = computed(() => rows.value.filter(q => q.result === "已入库").length);
 const showOriginal = ref(false);
 const showDuplicates = ref(false);
 const visibleRows = computed(() => rows.value.filter(q => showDuplicates.value || !q.duplicate));
 async function confirm() {
-  if (!canConfirm.value) return;
+  if (busy.value || missing.value || !selected.value.length) return;
   busy.value = true;
   try {
     await submitRows();
@@ -228,7 +177,12 @@ async function submitRows() {
       q.explanation = analysis.items[0];
       const result = await api("import/confirm", { rows: [q] });
       q.result = result.items[0]?.result || "处理失败";
-      if (q.result === "已入库") { q.selected = false; n++; }
+      if (q.result !== "已入库") {
+        message.error(q.location + " · " + q.result);
+        break;
+      }
+      q.selected = false;
+      n++;
     } catch (error) {
       q.result = error instanceof Error ? error.message : "处理失败";
       break;
@@ -342,15 +296,15 @@ function attach(e) {
         </div>
         <small v-if="pages.length">确认后将按顺序逐题调用 MiMo 并入库，科目在本次导入完成前不可切换。</small>
         <div class="row" v-if="pages.length">
-          <strong>{{ busy ? "正在逐题分析并入库" : "请核对导入信息" }} · {{ rows.filter(q => q.result === '已入库').length }}/{{ rows.length }} 题完成</strong>
-          <span>共 {{ rows.length }} 题 · 重复 {{ rows.filter(q => q.duplicate).length }} 题</span>
-          <span v-if="expected">原卷 {{ expected }} 题</span>
+          <strong>{{ filename }} · {{ s.name(s.subject) }} · 共 {{ rows.length }} 题</strong>
+          <span>重复 {{ rows.filter(q => q.duplicate).length }} 题 · 已入库 {{ saved }} 题</span>
+          <span v-if="busy">正在逐题解析并入库，请保留此页面</span>
+          <a-button @click="showOriginal = !showOriginal">{{ showOriginal ? "收起原文" : "查看原文" }}</a-button>
           <a-popconfirm title="清空本次预览？已入库题目不受影响" @confirm="pages = []; rows = []; idx = 0">
             <a-button :disabled="busy">清空预览</a-button>
           </a-popconfirm>
         </div>
-        <small class="bad" v-for="p in pages.filter(x => x.error)">{{ p.source }} · {{ p.error }}</small>
-        <a-progress v-if="pages.length && remaining.length" :percent="Math.floor(100 * (pages.length - remaining.length) / pages.length)" />
+        <a-progress v-if="busy && pages.length" :percent="Math.floor(100 * saved / (saved + selected.length))" />
       </div>
       <div v-if="pages.length" :class="showOriginal ? 'grid' : 'stack'">
         <div v-if="showOriginal" class="card scroll">
@@ -359,11 +313,11 @@ function attach(e) {
           <img v-for="pic in pages[idx].pictures" :src="pic" />
           <p style="white-space: pre-wrap">{{ pages[idx].original }}</p>
         </div>
-        <div class="card stack">
+        <div class="card stack" :inert="busy">
           <div class="row">
             <a-checkbox
               @change="
-                (e) => visibleRows.forEach((q) => (q.selected = e.target.checked && (!q.duplicate || q.keep)))
+                (e) => visibleRows.filter(q => q.result !== '已入库').forEach((q) => (q.selected = e.target.checked && (!q.duplicate || q.keep)))
               "
               >全选</a-checkbox><a-checkbox v-model:checked="showDuplicates">显示重复题</a-checkbox
             ><a-select
@@ -377,20 +331,20 @@ function attach(e) {
             /><a-button
               @click="selected.forEach((x) => Object.assign(x, batch))"
               >批改</a-button
-            ><a-button @click="rows = rows.filter((x) => !x.selected)"
-              >移除</a-button
+            ><a-button @click="selected.forEach(q => q.selected = false)"
+              >取消选择</a-button
             >
           </div>
           <div class="scroll">
             <div v-for="q in visibleRows" :key="q.ref" class="stack line">
               <a-checkbox
                 v-model:checked="q.selected"
-                :disabled="q.result === '已入库'"
+                :disabled="q.result === '已入库' || (q.duplicate && !q.keep)"
                 @change="idx = q.source"
                 ><Rich :text="q.title" /></a-checkbox
               >
               <p>
-                {{ pages[q.source].source }} · {{ q.chapterName }} ·
+                {{ q.location }} · {{ q.chapterName }} ·
                 {{ q.tagNames?.join(" / ") }} · {{ q.result }}
               </p>
               <div class="row" v-for="(option, i) in q.options" :key="i">
@@ -398,14 +352,14 @@ function attach(e) {
               </div>
               <div class="row"><strong>答案</strong><Rich :text="q.answer || '待补充'" /></div>
               <div v-if="q.explanation" class="row">解析　<Rich :text="q.explanation" /></div>
-              <small v-else>{{ q.duplicate ? "重复题默认跳过，如需保留请补充解析" : "等待生成解析" }}</small>
+              <small v-else>{{ q.duplicate ? "重复题默认跳过" : "等待生成解析" }}</small>
               <b class="bad" v-if="!q.answer">缺少原答案，请手动补充</b
               ><b class="bad" v-else-if="q.generatedAnswer">原文未提供答案，AI 已补全，请核对后勾选</b
               ><b class="bad" v-else-if="q.answerMismatch"
                 >AI 解答与预设答案不一致，已保留原答案</b
               ><a-checkbox
-                v-if="q.duplicate || q.result === '重复'"
-                v-model:checked="q.keep"
+                v-if="q.result !== '已入库' && (q.duplicate || q.result === '重复')"
+                v-model:checked="q.keep" @change="q.selected = $event.target.checked"
                 >疑似重复，仍保留</a-checkbox
               >
               <a-button
@@ -413,12 +367,12 @@ function attach(e) {
                   idx = q.source;
                   edit(q, true);
                 "
-                >校对答案和解析</a-button
+                v-if="q.result !== '已入库'">校对题目</a-button
               >
             </div>
           </div>
-          <small v-if="missing && !busy" class="bad">请先补齐所选题目的答案和解析。</small>
-          <a-button type="primary" :disabled="busy || !selected.length" @click="confirm">确认并开始逐题解析 {{ selected.length }} 题</a-button>
+          <small v-if="missing && !busy" class="bad">请先补齐所选题目的题干和答案。</small>
+          <a-button type="primary" :disabled="busy || missing || !selected.length" @click="confirm">确认并逐题解析入库 {{ selected.length }} 题</a-button>
         </div>
       </div></template
     >
@@ -487,6 +441,7 @@ function attach(e) {
         />
         <Rich v-if="draft.answer" :text="draft.answer" />
         <a-textarea
+          v-if="!current"
           placeholder="解析支持 Markdown，行内公式用 $...$，独立公式用 $$...$$"
           :rows="3"
           v-model:value="draft.explanation"
