@@ -102,21 +102,15 @@ const failed = computed(() => pages.value.filter(p => p.status === "处理失败
 const expected = computed(() => pages.value.reduce((n, p) => n + (p.answers?.length || 0), 0));
 async function upload(e: Event) {
   const input = e.target as HTMLInputElement;
-  const files = Array.from(input.files || []);
+  const file = input.files?.[0];
   input.value = "";
-  if (!files.length || busy.value) return;
+  if (!file || busy.value) return;
+  if (!/\.xlsx?$/i.test(file.name)) return message.error("仅支持 Excel 文件（.xls、.xlsx）");
   busy.value = true;
   try {
-    const next: Row[] = [];
-    for (const file of files) {
-      const data = new FormData();
-      data.append("file", file);
-      const { items } = await api("import/file", data);
-      for (const page of items) {
-        if (files.length > 1) page.source = file.name + " · " + page.source;
-        next.push(page);
-      }
-    }
+    const data = new FormData();
+    data.append("file", file);
+    const { items: next } = await api("import/file", data);
     if (!next.length) return message.warning("未找到题目，请检查文件内容");
     pages.value = next;
     idx.value = 0;
@@ -124,12 +118,15 @@ async function upload(e: Event) {
     pages.value.forEach((page, index) => {
       if (!page.direct) return;
       for (const q of page.direct) appendRow(q, index);
-      page.status = "待生成解析";
+      page.status = "待确认";
     });
+    if (!rows.value.length) {
+      pages.value = [];
+      return message.error("Excel 格式不符合模板，请使用下载的 Excel 模板");
+    }
   } finally {
     busy.value = false;
   }
-  await parse(remaining.value);
 }
 function signature(item) {
   return JSON.stringify([
@@ -222,23 +219,31 @@ async function confirm() {
   }
 }
 async function submitRows() {
-  const result = await api("import/confirm", { rows: selected.value });
-  for (const x of result.items) {
-    const q = rows.value.find((y) => y.ref === x.ref)!;
-    q.result = x.result;
-    if (x.result === "已入库") q.selected = false;
+  const total = selected.value.length;
+  let n = 0;
+  for (const q of [...selected.value]) {
+    q.result = "正在生成解析";
+    try {
+      const analysis = await api("import/explain", { rows: [q] });
+      q.explanation = analysis.items[0];
+      const result = await api("import/confirm", { rows: [q] });
+      q.result = result.items[0]?.result || "处理失败";
+      if (q.result === "已入库") { q.selected = false; n++; }
+    } catch (error) {
+      q.result = error instanceof Error ? error.message : "处理失败";
+      break;
+    }
   }
-  const n = result.items.filter((x) => x.result === "已入库").length;
   message.info(
     "已入库 " +
       n +
       "，待处理 " +
-      (result.items.length - n) +
+      (total - n) +
       "，未选 " +
-      (rows.value.length - result.items.length),
+      (rows.value.length - total),
   );
   await s.refresh();
-  if (n && n === result.items.length) {
+  if (n && n === total) {
     pages.value = [];
     rows.value = [];
     idx.value = 0;
@@ -324,29 +329,22 @@ function attach(e) {
             :disabled="busy || !!pages.length"
             :options="s.subjectOptions"
           /><input
-            multiple type="file"
+            type="file"
             :disabled="busy || !s.subject || !!pages.length"
-            accept=".pdf,.doc,.docx,.xls,.xlsx"
+            accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             @change="upload"
           />
         </div>
-        <small v-if="!pages.length">支持多选 PDF、Word、Excel，每份限 20 MB。上传后自动发送给 MiMo 识别并生成解析，核对后再入库。</small>
+        <small v-if="!pages.length">先选择科目，再上传 Excel。确认题目内容后，系统会逐题生成答案解析并立即入库。</small>
         <div class="row" v-if="!pages.length">
           <a :href="base + 'questions.xlsx'" download>下载 Excel 模板</a>
-          <a :href="base + 'questions.docx'" download>下载 Word 模板</a>
           <strong v-if="busy">正在读取文件…</strong>
         </div>
-        <small v-if="pages.length">确认入库或清空预览后可切换科目。</small>
+        <small v-if="pages.length">确认后将按顺序逐题调用 MiMo 并入库，科目在本次导入完成前不可切换。</small>
         <div class="row" v-if="pages.length">
-          <strong>{{ processing ? "MiMo 正在处理" : remaining.length ? "等待处理" : "请核对题目" }} · {{ pages.length - remaining.length }}/{{ pages.length }} 批</strong>
-          <span>识别 {{ rows.length }} 题 · 已生成解析 {{ reviewed }} 题 · 重复 {{ rows.filter(q => q.duplicate).length }} 题</span>
+          <strong>{{ busy ? "正在逐题分析并入库" : "请核对导入信息" }} · {{ rows.filter(q => q.result === '已入库').length }}/{{ rows.length }} 题完成</strong>
+          <span>共 {{ rows.length }} 题 · 重复 {{ rows.filter(q => q.duplicate).length }} 题</span>
           <span v-if="expected">原卷 {{ expected }} 题</span>
-          <span v-if="failed" class="bad">{{ failed }} 批失败</span>
-          <a-button v-if="processing" :disabled="pause" @click="pause = true">{{ pause ? "当前请求完成后暂停" : "暂停" }}</a-button>
-          <a-button v-else-if="remaining.length" type="primary" :disabled="busy" @click="parse(remaining)">
-            {{ failed ? "重试并继续" : "继续处理" }}
-          </a-button>
-          <a-button @click="showOriginal = !showOriginal">{{ showOriginal ? "收起原文" : "查看原文" }}</a-button>
           <a-popconfirm title="清空本次预览？已入库题目不受影响" @confirm="pages = []; rows = []; idx = 0">
             <a-button :disabled="busy">清空预览</a-button>
           </a-popconfirm>
@@ -420,7 +418,7 @@ function attach(e) {
             </div>
           </div>
           <small v-if="missing && !busy" class="bad">请先补齐所选题目的答案和解析。</small>
-          <a-button type="primary" :disabled="!canConfirm" @click="confirm">确认入库 {{ selected.length }} 题</a-button>
+          <a-button type="primary" :disabled="busy || !selected.length" @click="confirm">确认并开始逐题解析 {{ selected.length }} 题</a-button>
         </div>
       </div></template
     >
