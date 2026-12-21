@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { Pagination } from "ant-design-vue";
 import QuickCredit from "./QuickCredit.vue";
 import { Plus, Search, FileInput } from "lucide-vue-next";
-import { computed, ref, onMounted, watch } from "vue";
+import { computed, ref, onMounted, watch, type ComputedRef } from "vue";
 import { use, api, when, opts, type Row } from "./store";
 const rosterUrl = import.meta.env.BASE_URL + "roster.csv";
 const batchCredit = ref(false);
@@ -61,10 +62,46 @@ function studentStatus(u: Row) {
   if (u.renameAfterRelease) return "待改名";
   return u.nameBlocked ? "临时封禁" : "正常";
 }
+const collator = new Intl.Collator("zh-CN", { numeric: true, ignorePunctuation: true });
+const names = computed(() => new Map(s.groups.map(x => [x.id, x.name])));
+function byName(a?: string, b?: string) {
+  const left = names.value.get(a), right = names.value.get(b);
+  return left && right ? collator.compare(left, right) : Number(!!right) - Number(!!left);
+}
+const parentId = (x: Row) => x.type === "major" ? x.id : x.parent;
+const directory = computed(() => [...s.groups].sort((a, b) =>
+  byName(parentId(a), parentId(b)) ||
+  Number(b.type === "major") - Number(a.type === "major") ||
+  collator.compare(a.name, b.name)
+));
+const majorOptions = computed(() => opts(directory.value.filter(x => x.type === "major")));
+const orgSearch = ref(""), orgMajor = ref<string>(), orgType = ref<string>();
+const compact = (value: string) => value.replace(/\s/g, "").toLowerCase();
+const filteredGroups = computed(() => {
+  const term = compact(orgSearch.value);
+  return directory.value.filter(x =>
+    (!orgMajor.value || parentId(x) === orgMajor.value) &&
+    (!orgType.value || x.type === orgType.value) &&
+    [x.name, names.value.get(x.parent)].some(v => compact(v || "").includes(term))
+  );
+});
+function resetGroups() {
+  orgSearch.value = "";
+  orgMajor.value = orgType.value = undefined;
+}
+function paginate(rows: ComputedRef<Row[]>) {
+  const page = ref(1), size = ref(10);
+  watch(() => rows.value.length, n => {
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(n / size.value)));
+  });
+  watch(size, () => page.value = 1);
+  const visibleRows = computed(() => rows.value.slice((page.value - 1) * size.value, page.value * size.value));
+  return { page, size, visibleRows };
+}
 const unassigned = { value: "none", label: "未分配" };
-const majors = computed(() => [...opts(s.groups.filter(x => x.type === "major")), unassigned]);
+const majors = computed(() => [...majorOptions.value, unassigned]);
 const classes = computed(() => [
-  ...s.groups.filter(x => x.type === "class" && (!major.value || x.parent === major.value))
+  ...directory.value.filter(x => x.type === "class" && (!major.value || x.parent === major.value))
     .map(x => ({ value: x.id, label: major.value ? x.name : s.name(x.parent) + " · " + x.name })),
   unassigned,
 ]);
@@ -77,19 +114,24 @@ const matches = computed(() => {
     (!status.value || studentStatus(u) === status.value) &&
     (!historyOnly.value || u.nameBlockCount > 0) &&
     [u.name, u.studentId].some(value => (value || "").toLowerCase().includes(term)),
-  );
+  ).sort((a, b) => byName(a.major, b.major) || byName(a.group, b.group) ||
+    collator.compare(a.studentId, b.studentId));
 });
+const { page, size, visibleRows: memberRows } = paginate(matches);
+const { page: orgPage, size: orgSize, visibleRows: orgRows } = paginate(filteredGroups);
+watch([search, major, groupFilter, status, historyOnly], () => page.value = 1);
+watch([orgSearch, orgMajor, orgType], () => orgPage.value = 1);
 function resetFilters() {
   major.value = groupFilter.value = status.value = undefined;
   search.value = "";
   historyOnly.value = false;
 }
-watch(matches, rows => {
+watch(memberRows, rows => {
   const visibleIds = new Set(rows.filter(eligible).map(u => u.id));
   selected.value = selected.value.filter(id => visibleIds.has(id));
 });
 const eligible = (u: Row) => !u.admin && !u.pending && !u.disabled && !u.nameBlocked;
-const chosen = computed(() => matches.value.filter(u => eligible(u) && selected.value.includes(u.id)));
+const chosen = computed(() => memberRows.value.filter(u => eligible(u) && selected.value.includes(u.id)));
 const repeatCount = computed(() => chosen.value.filter(u => u.nameBlockCount > 0).length);
 async function release(u: Row) {
   await api("releaseNameBlock", { id: u.id, nameBlockCount: u.nameBlockCount });
@@ -255,7 +297,7 @@ async function credit() {
         ><span>状态</span><span>操作</span>
       </div>
       <a-empty v-if="!matches.length" description="暂无匹配学生" />
-      <div class="member-table line" v-for="u in matches" :key="u.id">
+      <div class="member-table line" v-for="u in memberRows" :key="u.id">
         <div class="row">
           <a-checkbox :checked="selected.includes(u.id)" :disabled="!eligible(u)"
             :aria-label="'选择学生 ' + u.studentId"
@@ -293,9 +335,11 @@ async function credit() {
           >
         </div>
       </div>
+      <Pagination v-if="matches.length" class="list-pages" v-model:current="page"
+        v-model:page-size="size" :total="matches.length" show-size-changer size="small" />
       <a-modal
         v-model:open="visible"
-        title="学生资料"
+        :title="f.id ? '学生资料' : '新增学生'"
         ok-text="保存"
         cancel-text="取消"
         @ok="save"
@@ -304,31 +348,28 @@ async function credit() {
             v-model:value="f.studentId"
             :disabled="!!f.id"
             placeholder="学号"
-          /><a-input v-model:value="f.name" placeholder="真实姓名" /><a-input
-            v-if="!f.id"
-            type="email"
-            v-model:value="f.email"
-            placeholder="预留邮箱"
-          /><a-select
+          /><a-input v-model:value="f.name" placeholder="真实姓名" /><a-select
             v-model:value="f.major"
             placeholder="专业"
             @change="f.group = undefined"
-            :options="opts(s.groups.filter((x) => x.type === 'major'))"
+            :options="majorOptions"
           /><a-select
             v-model:value="f.group"
             placeholder="班级"
             :options="
               opts(
-                s.groups.filter(
+                directory.filter(
                   (x) => x.type === 'class' && x.parent === f.major,
                 ),
               )
             "
           /><a-input-password
-            v-if="!f.pending"
+            v-if="f.id && !f.pending"
             v-model:value="f.password"
-            placeholder="设置密码"
-          /></div
+            placeholder="重置密码（留空则不修改）"
+          />
+          <p v-else>账号状态为待激活。首次登录时账号和密码均为学号，学生需设置新密码并填写预留邮箱。</p>
+        </div
       ></a-modal>
     </div>
     <div v-if="tab === '专业班级'" class="card stack">
@@ -342,24 +383,42 @@ async function credit() {
           :disabled="!!g.id"
           v-model:value="g.parent"
           placeholder="所属专业"
-          :options="opts(s.groups.filter((x) => x.type === 'major'))"
+          :options="majorOptions"
         /><a-input
           class="grow"
           placeholder="名称"
           v-model:value="g.name"
         /><a-button type="primary" @click="group">保存</a-button>
       </div>
-      <div v-for="x in s.groups" class="row between">
-        {{ x.type === "major" ? "专业" : s.name(x.parent) }} / {{ x.name }}
-        <div>
-          <a-button @click="g = { ...x }">修改</a-button
-          ><a-popconfirm
-            title="删除？"
-            @confirm="s.act('group', { ...x, remove: true })"
-            ><a-button danger>删除</a-button></a-popconfirm
-          >
+      <div class="org-filters">
+        <a-input v-model:value="orgSearch" allow-clear placeholder="搜索专业或班级">
+          <template #prefix><Search :size="16" /></template>
+        </a-input>
+        <a-select v-model:value="orgMajor" placeholder="全部专业" allow-clear show-search
+          option-filter-prop="label" :options="majorOptions" />
+        <a-select v-model:value="orgType" placeholder="全部类型" allow-clear
+          :options="[{value:'major',label:'仅专业'}, {value:'class',label:'仅班级'}]" />
+        <a-button type="link" @click="resetGroups">重置筛选</a-button>
+      </div>
+      <div>
+        <div class="org-row labels"><span>专业</span><span>班级</span><span>操作</span></div>
+        <a-empty v-if="!orgRows.length" description="暂无匹配的专业或班级" />
+        <div v-for="x in orgRows" :key="x.id" class="org-row line">
+          <span>{{ names.get(parentId(x)) }}</span>
+          <span v-if="x.type === 'major'" class="pill">专业</span>
+          <span v-else>{{ x.name }}</span>
+          <div class="row">
+            <a-button type="link" @click="g = { ...x }">修改</a-button>
+            <a-popconfirm :title="'确认删除「' + x.name + '」？'"
+              @confirm="s.act('group', { ...x, remove: true })">
+              <a-button type="link" danger>删除</a-button>
+            </a-popconfirm>
+          </div>
         </div>
       </div>
+      <Pagination v-if="filteredGroups.length" class="list-pages" v-model:current="orgPage"
+        v-model:page-size="orgSize" :total="filteredGroups.length" show-size-changer size="small"
+        :show-total="total => '共 ' + total + ' 条'" />
     </div>
     <div v-if="tab === '邀请码'" class="card stack">
       <div class="row">
@@ -427,6 +486,18 @@ async function credit() {
 </template>
 
 <style scoped>
+.list-pages { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px; }
+.org-filters, .org-row { display: grid; align-items: center; gap: 12px; }
+.org-filters { grid-template-columns: 2fr 1.5fr 1fr auto; }
+.org-row { grid-template-columns: 1.2fr 1fr auto; padding-inline: 12px; }
+.org-row.labels { padding-block: 12px; background: var(--soft); color: var(--quiet); border-radius: 8px; }
+.org-row .pill { justify-self: start; }
+.org-row .ant-btn { padding-inline: 4px; }
+@media (max-width: 700px) {
+  .org-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .org-row { padding-inline: 0; gap: 6px; font-size: 13px; overflow-wrap: anywhere; }
+}
+
 .member-filters {
   display: grid;
   align-items: center;

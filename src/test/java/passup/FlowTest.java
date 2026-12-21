@@ -789,6 +789,26 @@ class FlowTest {
   }
 
   @Test
+  void manualStudentRequiresActivationBeforeLogin() {
+    String no = "0012345678";
+    var form = call(student, "me").pick("major group").add("name", "林晓", "studentId", no);
+    var created = api.run(admin.req("token"), "createUser", form);
+    assertTrue(created.yes("pending"));
+    assertEquals(0, created.i("balance"));
+    assertFalse(db.get("user", created.req("id")).containsKey("password"));
+    assertThrows(Exception.class, () -> api.run(admin.req("token"), "createUser", form));
+    var ticket = call(new D(), "login", "studentId", no, "password", no);
+    assertFalse(ticket.containsKey("token"));
+    form.add("setupToken", ticket.req("setupToken"), "email", "test@example.com", "password", no);
+    assertThrows(Exception.class, () -> api.run("", "activate", form));
+    var active = api.run("", "activate", form.add("password", "changed123"));
+    var me = call(active, "me");
+    assertFalse(me.yes("pending"));
+    assertEquals(30, me.i("balance"));
+    assertThrows(Exception.class, () -> call(new D(), "login", "studentId", no, "password", no));
+  }
+
+  @Test
   void rosterNameMustMatchBeforeActivation() {
     String no = "008891";
     call(admin, "importRoster", "rows", List.of(new D("studentId", no, "name", "王明")));

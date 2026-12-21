@@ -26,6 +26,11 @@ class Roster {
     return List.of(parent, name.replaceAll("[\\s\\p{Zs}]+(?=[0-9]{4}$)", ""));
   }
 
+  static D pendingStudent(D row) {
+    return new D("studentId", row.req("studentId"), "name", row.s("name"),
+      "pending", true, "epoch", id(), "balance", 0);
+  }
+
   static D apply(Records db, List<D> rows, boolean confirm) {
     check(!rows.isEmpty(), "名单为空");
     var existing = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
@@ -52,18 +57,7 @@ class Roster {
             ? "已存在"
             : "待导入";
       if (confirm && status.equals("待导入")) {
-        var u = new D(
-          "studentId",
-          no,
-          "name",
-          row.s("name"),
-          "pending",
-          true,
-          "epoch",
-          id(),
-          "balance",
-          0
-        );
+        var u = pendingStudent(row);
         String majorName = row.s("majorName");
         String className = row.s("className");
         if (!majorName.isBlank()) {

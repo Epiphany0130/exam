@@ -208,9 +208,9 @@ public class Api {
       .orElse(null);
   }
 
-  D create(D p, boolean byAdmin, D pending) {
+  D create(D p, D pending) {
     D invite = null;
-    if (!byAdmin && pending == null) {
+    if (pending == null) {
       invite = db.get("invite", p.req("code"));
       check(
         invite.i("uses") > 0 &&
@@ -251,9 +251,7 @@ public class Api {
     );
     int gift = config().i("gift");
     if (gift > 0) change(u, gift, "注册赠送", "system", id());
-    return byAdmin
-      ? info(u).add("recovery", code)
-      : login(u).add("recovery", code);
+    return login(u).add("recovery", code);
   }
 
   void change(D u, int amount, String why, String actor, String ref) {
@@ -289,7 +287,7 @@ public class Api {
       case "groups":
         return items(db.all("group"));
       case "register":
-        return create(p, false, null);
+        return create(p, null);
       case "activate": {
         D ticket = db.get("setup", p.req("setupToken"));
         D pending = db.get("user", ticket.s("owner"));
@@ -300,7 +298,7 @@ public class Api {
             ticket.s("epoch").equals(pending.s("epoch")),
           "请重新登录"
         );
-        D result = create(p, false, pending);
+        D result = create(p, pending);
         db.delete("setup", ticket.s("id"));
         return result;
       }
@@ -484,8 +482,14 @@ public class Api {
             .map(x -> info(x).add("nameBlockCount", x.i("nameBlockCount"), "nameBlockedAt", x.get("nameBlockedAt")))
             .toList()
         );
-      case "createUser":
-        return create(p, true, null);
+      case "createUser": {
+        check(Roster.valid(p.s("studentId")), "学号格式不正确");
+        check(account(p) == null, "学号已存在");
+        check(!p.s("name").isEmpty(), "请填写真实姓名");
+        organization(p);
+        D student = Roster.pendingStudent(p).add("major", p.req("major"), "group", p.req("group"));
+        return info(db.save("user", student));
+      }
       case "importRoster":
       case "previewRoster":
         return Roster.apply(db, p.rows("rows"), action.equals("importRoster"));

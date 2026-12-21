@@ -14,7 +14,10 @@ test("管理员批量临封，学生修改姓名后恢复并保留历史", async
   const group = (await api("group", { parent: major, name: "实名班", type: "class" })).id;
   const password = "TestPass123";
   for (const studentId of ["name001", "name002"]) {
-    await api("createUser", { studentId, name: "昵称", major, group, password, email: studentId + "@example.com" });
+    const fields = { studentId, name: "昵称", major, group };
+    expect((await api("createUser", fields)).pending).toBe(true);
+    const { setupToken } = await api("login", { studentId, password: studentId });
+    await api("activate", { ...fields, setupToken, password, email: studentId + "@example.com" });
   }
   const student = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const login = await api("login", { studentId: "name001", password });
@@ -85,4 +88,51 @@ test("管理员批量临封，学生修改姓名后恢复并保留历史", async
   await expect(row).toContainText("正常");
   await expect(row).toContainText("曾封禁 2 次");
   await student.close();
+});
+
+test("新增学生无需密码，用户和专业班级可按顺序分页筛选", async ({ page, request }) => {
+  let token = "";
+  async function api(action: string, data: object) {
+    const response = await request.post("/api/" + action, { data, headers: { "X-Session": token } });
+    expect(response.ok(), action).toBeTruthy();
+    return response.json();
+  }
+  token = (await api("login", { studentId: "admin", password: "TestPass123" })).token;
+  await api("importRoster", { rows: Array.from({ length: 12 }, (_, i) => ({
+    studentId: "sort" + (12 - i), name: "测试学生", majorName: "排序专业", className: "排序班" + (12 - i),
+  })) });
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.addInitScript(t => localStorage.passup = t, token);
+  await page.goto("/#/manage");
+  await page.getByPlaceholder("搜索姓名或学号").fill("sort");
+  const members = page.locator(".member-table.line");
+  await expect(members).toHaveCount(10);
+  await expect(members.first()).toContainText("排序班1");
+  await expect(members.nth(1)).toContainText("排序班2");
+  await page.locator(".ant-pagination-next").click();
+  await expect(members).toHaveCount(2);
+  await page.getByPlaceholder("搜索姓名或学号").fill("sort8");
+  await expect(members).toHaveCount(1);
+  await page.getByText("新增学生", { exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/首次登录时账号和密码均为学号/)).toBeVisible();
+  await expect(dialog.locator("input[type=password],input[type=email]")).toHaveCount(0);
+  await dialog.getByPlaceholder("学号").fill("sort88");
+  await dialog.getByPlaceholder("真实姓名").fill("新同学");
+  for (const [i, label] of ["排序专业", "排序班1"].entries()) {
+    await dialog.locator(".ant-select").nth(i).click();
+    await page.locator(".ant-select-item-option:visible").getByText(label, { exact: true }).click();
+  }
+  await dialog.locator(".ant-modal-footer .ant-btn-primary").click();
+  await expect(members.filter({ hasText: "新同学" })).toContainText("待激活");
+  await page.getByText("专业班级", { exact: true }).click();
+  const search = page.getByPlaceholder("搜索专业或班级");
+  await search.fill("排序班");
+  const groups = page.locator(".org-row.line");
+  await expect(groups).toHaveCount(10);
+  await expect(groups.nth(1)).toContainText("排序班2");
+  await page.locator(".ant-pagination-next").click();
+  await expect(groups).toHaveCount(2);
+  await search.fill("排序班9");
+  await expect(groups).toHaveCount(1);
 });
