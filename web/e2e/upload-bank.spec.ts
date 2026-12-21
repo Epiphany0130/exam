@@ -21,10 +21,11 @@ test("学生上传班级和个人题库", async ({ page, request }) => {
   await page.addInitScript(value => localStorage.passup ||= value, token);
   await page.goto("/");
   for (const personal of [false, true]) {
+    if (personal) await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator("nav button")).toHaveText(["练习", "考试", "添加题库", "统计", "我的"]);
     await page.locator("nav").getByText("添加题库").click();
     await expect(page.getByRole("status")).toContainText("上传班 的全班同学");
     if (personal) {
-      await page.setViewportSize({ width: 1280, height: 900 });
       await page.getByText("仅自己可见", { exact: true }).click();
       await expect(page.getByRole("status")).toContainText("同学无法查看");
     }

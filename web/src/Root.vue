@@ -44,9 +44,9 @@ const nav = computed<any[][]>(() =>
     : [
         ["study", "练习", BookOpen],
         ["exam", "考试", ClipboardList],
+        ["upload", "添加题库", BookPlus],
         ["stats", "统计", ChartNoAxesColumn],
         ["account", "我的", UserRound],
-        ["upload", "添加题库", BookPlus],
       ],
 );
 const page = computed(
