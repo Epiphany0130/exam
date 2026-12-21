@@ -153,6 +153,7 @@ function appendRow(q: Row, index: number) {
 const selected = computed(() =>
   rows.value.filter((x) => x.selected && x.result !== "已入库"),
 );
+const useAI = ref(true);
 const missing = computed(() => selected.value.some(q => !q.answer?.trim() || !q.title?.trim()));
 const saved = computed(() => rows.value.filter(q => q.result === "已入库").length);
 const showOriginal = ref(false);
@@ -168,23 +169,38 @@ async function confirm() {
   }
 }
 async function submitRows() {
-  const total = selected.value.length;
+  const pending = [...selected.value];
+  const total = pending.length;
+  const skipExplanation = !useAI.value;
+  const size = skipExplanation ? 100 : 1;
   let n = 0;
-  for (const q of [...selected.value]) {
-    q.result = "正在生成解析";
+  for (let i = 0; i < total; i += size) {
+    const group = pending.slice(i, i + size);
     try {
-      const analysis = await api("import/explain", { rows: [q] });
-      q.explanation = analysis.items[0];
-      const result = await api("import/confirm", { rows: [q] });
-      q.result = result.items[0]?.result || "处理失败";
-      if (q.result !== "已入库") {
-        message.error(q.location + " · " + q.result);
+      if (!skipExplanation) {
+        const q = group[0];
+        q.result = "正在生成解析";
+        const analysis = await api("import/explain", { rows: [q] });
+        q.explanation = analysis.items[0];
+      }
+      for (const q of group) q.result = "正在入库";
+      const result = await api("import/confirm", { rows: group, skipExplanation });
+      const statuses = new Map(result.items.map((x: Row) => [x.ref, x.result]));
+      for (const q of group) {
+        q.result = statuses.get(q.ref) || "处理失败";
+        if (q.result === "已入库") {
+          if (skipExplanation) q.explanation = "";
+          q.selected = false;
+          n++;
+        }
+      }
+      const failed = group.find(q => q.result !== "已入库");
+      if (failed) {
+        message.error(failed.location + " · " + failed.result);
         break;
       }
-      q.selected = false;
-      n++;
     } catch (error) {
-      q.result = error instanceof Error ? error.message : "处理失败";
+      for (const q of group) q.result = error instanceof Error ? error.message : "处理失败";
       break;
     }
   }
@@ -289,16 +305,19 @@ function attach(e) {
             @change="upload"
           />
         </div>
-        <small v-if="!pages.length">先选择科目，再上传 Excel。确认题目内容后，系统会逐题生成答案解析并立即入库。</small>
+        <small v-if="!pages.length">先选择科目，再上传 Excel。预览时可选择生成 AI 解析或直接入库。</small>
         <div class="row" v-if="!pages.length">
           <a :href="base + 'questions.xlsx'" download>下载 Excel 模板</a>
           <strong v-if="busy">正在读取文件…</strong>
         </div>
-        <small v-if="pages.length">确认后将按顺序逐题调用 MiMo 并入库，科目在本次导入完成前不可切换。</small>
+        <div v-if="pages.length" class="row">
+          <a-checkbox v-model:checked="useAI" :disabled="busy">生成 AI 解析</a-checkbox>
+          <small>{{ useAI ? "确认后逐题调用 MiMo 生成解析并入库。" : "保留 Excel 中的答案，直接入库，不调用 AI。" }}</small>
+        </div>
         <div class="row" v-if="pages.length">
           <strong>{{ filename }} · {{ s.name(s.subject) }} · 共 {{ rows.length }} 题</strong>
           <span>重复 {{ rows.filter(q => q.duplicate).length }} 题 · 已入库 {{ saved }} 题</span>
-          <span v-if="busy">正在逐题解析并入库，请保留此页面</span>
+          <span v-if="busy">{{ useAI ? "正在逐题解析并入库" : "正在直接入库" }}，请保留此页面</span>
           <a-button @click="showOriginal = !showOriginal">{{ showOriginal ? "收起原文" : "查看原文" }}</a-button>
           <a-popconfirm title="清空本次预览？已入库题目不受影响" @confirm="pages = []; rows = []; idx = 0">
             <a-button :disabled="busy">清空预览</a-button>
@@ -351,8 +370,8 @@ function attach(e) {
                 {{ String.fromCharCode(65 + Number(i)) }}. <Rich :text="option" />
               </div>
               <div class="row"><strong>答案</strong><Rich :text="q.answer || '待补充'" /></div>
-              <div v-if="q.explanation" class="row">解析　<Rich :text="q.explanation" /></div>
-              <small v-else>{{ q.duplicate ? "重复题默认跳过" : "等待生成解析" }}</small>
+              <div v-if="q.explanation && (useAI || q.result === '已入库')" class="row">解析（AI 解析）<Rich :text="q.explanation" /></div>
+              <small v-else-if="q.result !== '已入库'">{{ q.duplicate && !q.keep ? "重复题默认跳过" : useAI ? "等待生成解析" : "直接入库，不生成解析" }}</small>
               <b class="bad" v-if="!q.answer">缺少原答案，请手动补充</b
               ><b class="bad" v-else-if="q.generatedAnswer">原文未提供答案，AI 已补全，请核对后勾选</b
               ><b class="bad" v-else-if="q.answerMismatch"
@@ -372,7 +391,7 @@ function attach(e) {
             </div>
           </div>
           <small v-if="missing && !busy" class="bad">请先补齐所选题目的题干和答案。</small>
-          <a-button type="primary" :disabled="busy || missing || !selected.length" @click="confirm">确认并逐题解析入库 {{ selected.length }} 题</a-button>
+          <a-button type="primary" :disabled="busy || missing || !selected.length" @click="confirm">{{ useAI ? "确认并逐题解析入库" : "确认直接入库" }} {{ selected.length }} 题</a-button>
         </div>
       </div></template
     >

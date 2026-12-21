@@ -130,9 +130,9 @@ async function send() {
       <b v-if="q.right !== undefined" :class="q.right ? 'ok' : 'bad'">{{
         q.right ? "回答正确" : "回答错误"
       }}</b>
-      <b>参考答案</b>
+      <b>参考答案（题库答案）</b>
       <Rich :text="shuffled ? displayedAnswer(q.answer, q.order) : q.answer" />
-      <b>解析</b>
+      <b v-if="q.explanation">解析（AI 解析）</b>
       <small v-if="shuffled && q.explanation">原题字母对照：{{ originalLabels }}</small>
       <Rich :text="q.explanation || '暂无解析'" />
       <div v-if="!review && !back && q.right === undefined" class="row">
