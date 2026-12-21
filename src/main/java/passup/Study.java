@@ -55,7 +55,7 @@ class Study {
 
   D validate(D p) {
     var q = p.pick(
-      "id subject chapter tags title type options answer explanation level image answerMismatch"
+      "id subject chapter tags title type options answer explanation level image answerImages answerMismatch"
     );
     q.req("title");
     q.req("answer");
@@ -255,6 +255,7 @@ class Study {
       check(!locked.contains(q.s("id")), "考试中不可练习本卷题目");
       if (!q.containsKey("value") && !r.s("mode").equals("背题")) {
         q.remove("answer");
+        q.remove("answerImages");
         q.remove("answerMismatch");
         q.remove("explanation");
       } else {
@@ -269,6 +270,7 @@ class Study {
         String fields = "subject type title options image answer";
         if (snapshot.pick(fields).equals(latest.pick(fields))) {
           snapshot.put("explanation", latest.s("explanation"));
+          snapshot.put("answerImages", latest.list("answerImages"));
         }
       }
     }

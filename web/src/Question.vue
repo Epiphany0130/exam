@@ -132,6 +132,7 @@ async function send() {
       }}</b>
       <b>参考答案（题库答案）</b>
       <Rich :text="shuffled ? displayedAnswer(q.answer, q.order) : q.answer" />
+      <img v-for="(src, i) in q.answerImages" :key="i" :src="src" :alt="'答案配图 ' + (Number(i) + 1)" />
       <b v-if="q.explanation">解析（AI 解析）</b>
       <small v-if="shuffled && q.explanation">原题字母对照：{{ originalLabels }}</small>
       <Rich :text="q.explanation || '暂无解析'" />

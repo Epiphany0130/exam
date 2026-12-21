@@ -57,6 +57,7 @@ function edit(q: Row = {}, candidate = false) {
     level: "简单",
     subject: s.subject,
     ...q,
+    answerImages: [...(q.answerImages || [])],
     lines: (q.options || []).join("\n"),
   };
 }
@@ -222,12 +223,28 @@ async function submitRows() {
     tab.value = "题目";
   }
 }
-function attach(e) {
-  let reader = new FileReader();
-  reader.onload = () => {
-    draft.value!.image = reader.result;
-  };
-  reader.readAsDataURL(e.target.files[0]);
+const readingImages = ref(false);
+async function attach(e: Event, answer = false) {
+  const input = e.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  const item = draft.value;
+  input.value = "";
+  if (!item || !files.length || readingImages.value) return;
+  readingImages.value = true;
+  try {
+    const images = await Promise.all(files.map(file => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    })));
+    if (answer) item.answerImages.push(...images);
+    else item.image = images[0];
+  } catch {
+    message.error("图片读取失败，请重新选择");
+  } finally {
+    readingImages.value = false;
+  }
 }
 </script>
 <template>
@@ -399,6 +416,7 @@ function attach(e) {
       :open="!!draft"
       width="720px"
       title="题目编辑"
+      :ok-button-props="{ disabled: readingImages }"
       ok-text="保存"
       cancel-text="取消"
       @cancel="draft = undefined"
@@ -431,8 +449,8 @@ function attach(e) {
           v-model:value="draft.title"
         /><Rich :text="draft.title" />
         <div class="row">
-          配图<input
-            multiple type="file"
+          题干配图<input
+            :disabled="readingImages" type="file"
             accept="image/png,image/jpeg"
             @change="attach"
           /><a-button
@@ -459,6 +477,13 @@ function attach(e) {
           v-model:value="draft.answer"
         />
         <Rich v-if="draft.answer" :text="draft.answer" />
+        <label class="row">答案配图
+          <input type="file" multiple accept="image/png,image/jpeg" :disabled="readingImages" @change="attach($event, true)" />
+        </label>
+        <div v-for="(src, i) in draft.answerImages" :key="i" class="stack">
+          <img :src="src" alt="答案配图" />
+          <a-button @click="draft.answerImages.splice(i, 1)">移除此图</a-button>
+        </div>
         <a-textarea
           v-if="!current"
           placeholder="解析支持 Markdown，行内公式用 $...$，独立公式用 $$...$$"

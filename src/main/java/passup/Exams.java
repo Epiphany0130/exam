@@ -62,6 +62,7 @@ class Exams {
     for (var q : qs) {
       if (live || (!admin && locked.contains(q.s("id")))) {
         q.remove("answer");
+        q.remove("answerImages");
         q.remove("answerMismatch");
         q.remove("explanation");
       }
