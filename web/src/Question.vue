@@ -171,7 +171,7 @@ async function send() {
       ><a-textarea v-model:value="feedback" placeholder="请描述错误"
     /></a-modal>
     <a-drawer v-model:open="show" title="AI 讲题" width="min(480px,100vw)"
-      ><div class="stack">
+      ><div class="stack" :class="{ 'tutor-dark': s.me.dark }">
         <small v-if="shuffled">讲题使用原题字母：{{ originalLabels }}</small>
         <div v-for="c in chat" class="stack">
           <b class="chat-ask">{{ c.text }}</b><Rich
@@ -194,3 +194,14 @@ async function send() {
     >
   </div>
 </template>
+
+<style scoped>
+.tutor-dark .chat-ask,
+.tutor-dark .rich {
+  color: #f5f5f5;
+}
+.tutor-dark > p,
+.tutor-dark > small {
+  color: #d0d0d0;
+}
+</style>

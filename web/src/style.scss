@@ -1266,7 +1266,7 @@ img {
   text-decoration: underline;
 }
 // Ant Design mounts dialogs and dropdowns outside .shell.
-body:has(.shell.dark) {
+body.passup-dark {
   .ant-modal:not(.ant-modal-confirm),
   .ant-drawer-content {
     --quiet: #c4c4c4;

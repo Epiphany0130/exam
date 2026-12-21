@@ -62,6 +62,13 @@ async function boot() {
   }
 }
 onMounted(boot);
+// Ant Design renders overlays under body, outside the themed app shell.
+watch(
+  () => s.me.dark,
+  (dark) => document.body.classList.toggle("passup-dark", !!dark),
+  { immediate: true },
+);
+onUnmounted(() => document.body.classList.remove("passup-dark"));
 const realName = ref("");
 async function correctName() {
   if (busy.value || !realName.value.trim()) return;
