@@ -46,4 +46,15 @@ class ExamPdfTest {
     var pages = List.of(page("题量：2\n1. (单选题, 1 分)题干\n正确答案:A"));
     assertSame(pages, ExamPdf.group(pages));
   }
+
+  @Test void unnumberedOrIrregularWorksheetsIncludeNextPageAsContext() {
+    var pages = List.of(page("【选择题】\n3.第一题\n5.跨页题"),
+      page("续文及答案\n1.下一题"), page("续文"));
+    var groups = ExamPdf.group(pages);
+    assertEquals(3, groups.size());
+    assertEquals(2, groups.getFirst().list("pictures").size());
+    assertTrue(groups.getFirst().s("original").contains("续文及答案"));
+    assertTrue(groups.getFirst().yes("pageContext"));
+    assertEquals(1, groups.getLast().list("pictures").size());
+  }
 }

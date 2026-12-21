@@ -55,7 +55,24 @@ final class ExamPdf {
   static List<D> group(List<D> pages) {
     if (pages.isEmpty()) return pages;
     var count = COUNT.matcher(pages.getFirst().s("original"));
-    if (!count.find()) return worksheet(pages);
+    if (!count.find()) {
+      var groups = worksheet(pages);
+      if (groups != pages) return groups;
+      var contextual = new ArrayList<D>();
+      for (int i = 0; i < pages.size(); i++) {
+        D current = pages.get(i);
+        var pictures = new ArrayList<>(current.list("pictures"));
+        String text = "【当前页】\n" + current.s("original");
+        if (i + 1 < pages.size()) {
+          D next = pages.get(i + 1);
+          pictures.addAll(next.list("pictures"));
+          text += "\n【下一页，仅供补全当前页末尾题目】\n" + next.s("original");
+        }
+        contextual.add(new D("source", current.s("source"), "original", text,
+          "pictures", pictures, "pageContext", true));
+      }
+      return contextual;
+    }
     var text = new StringBuilder();
     int[] offsets = new int[pages.size()];
     for (int i = 0; i < pages.size(); i++) {
