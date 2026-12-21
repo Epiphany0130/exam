@@ -4,8 +4,10 @@ import { use, type Row } from "./store";
 
 const s = use();
 const emit = defineEmits(["open"]);
-const group = ref<string>();
-const subject = ref<string>();
+const props = defineProps<{ group?: string; banks: Row[] }>();
+const group = computed(() => props.group);
+const banks = computed(() => props.banks);
+const subject = defineModel<string>();
 const type = ref("subject");
 const draft = ref<Row>();
 const sharing = ref(false);
@@ -21,8 +23,6 @@ function scope(x: Row) {
   const ids = assigned(x);
   return classOptions.value.filter(g => ids.includes(g.value)).map(g => g.label).join("、") || "未分配，仅管理员可见";
 }
-const banks = computed(() => s.subjects.filter(x => !group.value || assigned(x).includes(group.value)));
-const options = computed(() => s.subjectOptions.filter(x => banks.value.some(b => b.id === x.value)));
 const available = computed(() => s.subjectOptions.filter(x => !banks.value.some(b => b.id === x.value)));
 const selected = computed(() => s.subjects.find(x => x.id === subject.value));
 const source = computed(() => s.subjects.find(x => x.id === draft.value?.id));
@@ -69,18 +69,6 @@ async function remove(x: Row) {
 
 <template>
   <section class="card stack">
-    <div class="pickers">
-      <div class="stack">
-        <strong>班级</strong>
-        <a-select v-model:value="group" placeholder="全部班级" allow-clear show-search
-          option-filter-prop="label" :options="classOptions" />
-      </div>
-      <div class="stack">
-        <strong>科目</strong>
-        <a-select v-model:value="subject" placeholder="全部科目" allow-clear show-search
-          option-filter-prop="label" :options="options" />
-      </div>
-    </div>
     <div class="row between">
       <a-radio-group v-model:value="type" button-style="solid">
         <a-radio-button value="subject">题库</a-radio-button>
@@ -136,10 +124,3 @@ async function remove(x: Row) {
     </a-modal>
   </section>
 </template>
-
-<style scoped>
-.pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.pickers .stack { min-width: 0; gap: 8px; }
-.pickers .ant-select { width: 100%; }
-@media (max-width: 640px) { .pickers { grid-template-columns: 1fr; } }
-</style>

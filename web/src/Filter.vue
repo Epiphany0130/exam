@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { use, opts, types, levels } from "./store";
 const s = use(),
-  p = defineProps<{ f: any; exam?: boolean }>();
+  p = defineProps<{ f: any; exam?: boolean; hideSubject?: boolean }>();
 </script>
 <template>
   <div class="filters">
     <a-select
+      v-if="!hideSubject"
       :value="s.subject || undefined"
       placeholder="选择科目"
       :options="s.subjectOptions"

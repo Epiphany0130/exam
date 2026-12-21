@@ -18,10 +18,35 @@ const s = use(),
   busy = ref(false),
   batch = ref<Row>({}),
   idx = ref(0);
+const major = ref<string>();
+const group = ref<string>();
+const bank = ref<string>();
+const unassigned = ref(false);
+const classes = computed(() => s.groups.filter(g => g.type === "class" && g.parent === major.value));
+const banks = computed(() => s.subjects.filter(b => {
+  if (unassigned.value) return !b.audience?.length;
+  return group.value && (b.audience?.includes(group.value) || b.audience?.includes(major.value));
+}));
+const options = computed(() => s.subjectOptions.filter(o => banks.value.some(b => b.id === o.value)));
+const selectedBank = computed(() => banks.value.find(b => b.id === bank.value));
+function resetScope() {
+  group.value = undefined;
+  bank.value = undefined;
+}
+watch(major, resetScope, { flush: "sync" });
+watch(group, () => bank.value = undefined, { flush: "sync" });
+watch(bank, id => {
+  if (id) s.subject = id;
+  f.value = {};
+  search.value = "";
+}, { flush: "sync" });
+watch(selectedBank, b => {
+  if (!b && !pages.value.length) bank.value = undefined;
+});
 const pool = computed(() =>
   s.bank.questions.filter(
     (q) =>
-      q.subject === s.subject &&
+      q.subject === bank.value &&
       q.title.includes(search.value.trim()) &&
       ["chapter", "level", "type"].every(
         (k) => !f.value[k] || q[k] === f.value[k],
@@ -36,7 +61,7 @@ function toggleAll(value: boolean) {
 }
 function removeChecked() {
   const ids = pool.value.filter(q => checked.value.has(q.id)).map(q => q.id);
-  const subject = s.subject;
+  const subject = bank.value!;
   if (!ids.length) return;
   Modal.confirm({
     title: `确定删除《${s.name(subject)}》中的 ${ids.length} 道题？`,
@@ -65,6 +90,12 @@ onMounted(() => {
   if (s.edit) {
     const q = s.bank.questions.find((x) => x.id === s.edit);
     if (q) {
+      const b = s.subjects.find(x => x.id === q.subject);
+      const g = s.groups.find(x => x.type === "class" && (b?.audience?.includes(x.id) || b?.audience?.includes(x.parent)));
+      major.value = g?.parent;
+      group.value = g?.id;
+      unassigned.value = !b?.audience?.length;
+      bank.value = q.subject;
       s.subject = q.subject;
       edit(q);
     }
@@ -90,7 +121,7 @@ async function save() {
 }
 const base = import.meta.env.BASE_URL;
 function openBank(id: string) {
-  s.subject = id;
+  bank.value = id;
   f.value = {};
   search.value = "";
   tab.value = "题目";
@@ -100,7 +131,7 @@ async function upload(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
-  if (!file || busy.value) return;
+  if (!file || !selectedBank.value || busy.value) return;
   if (!/\.xlsx?$/i.test(file.name)) return message.error("仅支持 Excel 文件（.xls、.xlsx）");
   busy.value = true;
   try {
@@ -134,7 +165,7 @@ function signature(item) {
   ]);
 }
 function appendRow(q: Row, index: number) {
-  q.subject = s.subject;
+  q.subject = bank.value;
   q.chapter = s
     .cats("chapter")
     .find((x) => x.name === q.chapterName)?.id;
@@ -147,7 +178,7 @@ function appendRow(q: Row, index: number) {
   rows.value.push(q);
   if (!pages.value[index].direct) q.selected = !!q.answer && !q.generatedAnswer && !q.answerMismatch && !q.duplicate;
   if (pages.value[index].direct) {
-    q.duplicate ||= s.bank.questions.some(x => x.subject === s.subject && signature(x) === signature(q));
+    q.duplicate ||= s.bank.questions.some(x => x.subject === bank.value && signature(x) === signature(q));
     q.selected = !q.duplicate;
   }
 }
@@ -161,7 +192,7 @@ const showOriginal = ref(false);
 const showDuplicates = ref(false);
 const visibleRows = computed(() => rows.value.filter(q => showDuplicates.value || !q.duplicate));
 async function confirm() {
-  if (busy.value || missing.value || !selected.value.length) return;
+  if (!selectedBank.value || busy.value || missing.value || !selected.value.length) return;
   busy.value = true;
   try {
     await submitRows();
@@ -259,9 +290,35 @@ async function attach(e: Event, answer = false) {
         {{ item }}
       </button>
     </div>
-    <BankCategories v-if="tab === '分类'" @open="openBank" />
+    <div class="card stack">
+      <div class="scope-fields" v-if="!unassigned">
+        <div>专业<a-select v-model:value="major" placeholder="选择专业" show-search allow-clear
+          option-filter-prop="label" :disabled="busy || !!pages.length" :options="opts(s.groups.filter(g => g.type === 'major'))" /></div>
+        <div>班级<a-select v-model:value="group" placeholder="选择班级" show-search allow-clear
+          option-filter-prop="label" :disabled="!major || busy || !!pages.length" :options="opts(classes)" /></div>
+        <div>题库<a-select v-model:value="bank" :placeholder="tab === '分类' ? '本班全部题库' : '选择题库'" show-search allow-clear
+          option-filter-prop="label" :disabled="!group || busy || !!pages.length" :options="options" /></div>
+      </div>
+      <div v-else class="row"><strong>未分配题库</strong>
+        <a-select v-model:value="bank" placeholder="选择未分配题库" allow-clear :options="options" :disabled="busy || !!pages.length" />
+      </div>
+      <div class="row between">
+        <small v-if="selectedBank">当前题库：{{ unassigned ? '未分配' : s.name(major) + ' / ' + s.name(group) }} / {{ selectedBank.name }}
+          <b v-if="selectedBank.audience?.length > 1 || selectedBank.audience?.includes(major)"> · 共享题库，修改与导入会同步给关联班级</b>
+        </small>
+        <small v-else-if="group && !banks.length">该班暂无题库，可在分类中新建或共享。</small>
+        <small v-else>请选择专业、班级和题库。</small>
+        <a-button v-if="tab === '分类' || unassigned" :disabled="busy || !!pages.length"
+          @click="resetScope(); unassigned = !unassigned">{{ unassigned ? '返回班级题库' : '管理未分配题库' }}</a-button>
+      </div>
+    </div>
+    <a-empty v-if="!group && !unassigned" description="选择专业和班级后查看题库" />
+    <BankCategories v-else-if="tab === '分类'" v-model="bank" :group="group" :banks="banks" @open="openBank" />
+    <a-empty v-else-if="!selectedBank" description="请选择题库">
+      <a-button @click="tab = '分类'">查看或新建题库</a-button>
+    </a-empty>
     <div v-else-if="tab === '题目'" class="card stack">
-      <Filter :f="f" />
+      <Filter :f="f" hide-subject />
       <div class="row">
         <a-input
           v-model:value="search"
@@ -309,20 +366,14 @@ async function attach(e: Event, answer = false) {
     <template v-else
       ><div class="card stack">
         <div class="row">
-          <a-select
-            placeholder="选择科目"
-            :value="s.subject || undefined"
-            @change="(v) => (s.subject = v)"
-            :disabled="busy || !!pages.length"
-            :options="s.subjectOptions"
-          /><input
+          <input
             type="file"
             :disabled="busy || !s.subject || !!pages.length"
             accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             @change="upload"
           />
         </div>
-        <small v-if="!pages.length">先选择科目，再上传 Excel。预览时可选择生成 AI 解析或直接入库。</small>
+        <small v-if="!pages.length">上传 Excel 后核对当前题库和题目。预览时可选择生成 AI 解析或直接入库。</small>
         <div class="row" v-if="!pages.length">
           <a :href="base + 'questions.xlsx'" download>下载 Excel 模板</a>
           <strong v-if="busy">正在读取文件…</strong>
@@ -332,7 +383,7 @@ async function attach(e: Event, answer = false) {
           <small>{{ useAI ? "确认后逐题调用 MiMo 生成解析并入库。" : "保留 Excel 中的答案，直接入库，不调用 AI。" }}</small>
         </div>
         <div class="row" v-if="pages.length">
-          <strong>{{ filename }} · {{ s.name(s.subject) }} · 共 {{ rows.length }} 题</strong>
+          <strong>{{ filename }} · {{ s.name(bank) }} · 共 {{ rows.length }} 题</strong>
           <span>重复 {{ rows.filter(q => q.duplicate).length }} 题 · 已入库 {{ saved }} 题</span>
           <span v-if="busy">{{ useAI ? "正在逐题解析并入库" : "正在直接入库" }}，请保留此页面</span>
           <a-button @click="showOriginal = !showOriginal">{{ showOriginal ? "收起原文" : "查看原文" }}</a-button>
@@ -494,3 +545,9 @@ async function attach(e: Event, answer = false) {
     ></a-modal>
   </div>
 </template>
+
+<style scoped>
+.scope-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.scope-fields .ant-select { display: block; width: 100%; margin-top: 8px; }
+@media (max-width: 680px) { .scope-fields { grid-template-columns: 1fr; } }
+</style>
