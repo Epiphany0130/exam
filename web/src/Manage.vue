@@ -216,7 +216,7 @@ async function credit() {
         确认导入时自动创建缺少的专业及其班级。填写班级时请同时填写专业，否则无法分班。
       </p>
       <p>
-        初始账号和密码均为学号。首次登录需设置新密码并补齐资料，无需邀请码。
+        新账号首次用学号作为账号和密码登录。已删除的学号将恢复原账号，保留原密码、积分和历史记录。
       </p>
       <input
         type="file"
@@ -231,7 +231,8 @@ async function credit() {
             roster.filter((x) => x.result === (imported ? "已导入" : "待导入"))
               .length
           }}
-          人</b
+          人 · {{ imported ? "已恢复" : "待恢复" }}
+          {{ roster.filter(x => x.result === (imported ? "已恢复" : "待恢复")).length }} 人</b
         >
         <div class="scroll">
           <div class="line row between" v-for="r in roster">
@@ -251,7 +252,7 @@ async function credit() {
           v-if="!imported"
           type="primary"
           :loading="uploading"
-          :disabled="!roster.some((r) => r.result === '待导入')"
+          :disabled="!roster.some((r) => ['待导入', '待恢复'].includes(r.result))"
           @click="importRoster"
           >确认导入</a-button
         >
@@ -368,7 +369,7 @@ async function credit() {
             v-model:value="f.password"
             placeholder="重置密码（留空则不修改）"
           />
-          <p v-else>账号状态为待激活。首次登录时账号和密码均为学号，学生需设置新密码并填写预留邮箱。</p>
+          <p v-else>新账号首次用学号作为账号和密码登录，需设置新密码并填写预留邮箱。若学号已删除，将恢复原账号，保留原密码、积分和历史记录。</p>
         </div
       ></a-modal>
     </div>

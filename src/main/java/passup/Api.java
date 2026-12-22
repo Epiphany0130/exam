@@ -484,10 +484,9 @@ public class Api {
         );
       case "createUser": {
         check(Roster.valid(p.s("studentId")), "学号格式不正确");
-        check(account(p) == null, "学号已存在");
         check(!p.s("name").isEmpty(), "请填写真实姓名");
         organization(p);
-        D student = Roster.pendingStudent(p).add("major", p.req("major"), "group", p.req("group"));
+        D student = Roster.student(p, account(p)).add("major", p.req("major"), "group", p.req("group"));
         return info(db.save("user", student));
       }
       case "importRoster":

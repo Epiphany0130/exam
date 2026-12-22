@@ -818,6 +818,41 @@ class FlowTest {
   }
 
   @Test
+  void readdingDeletedStudentPreservesAccountAndInvalidatesOldSession() {
+    D me = call(student, "me");
+    String uid = me.req("id");
+    D form = me.pick("studentId major group").add("name", "林晓");
+    call(admin, "editUser", "id", uid, "disabled", true);
+    assertThrows(Exception.class, () -> api.run(admin.req("token"), "createUser", form));
+    call(admin, "editUser", "id", uid, "deleted", true);
+    D restored = api.run(admin.req("token"), "createUser", form);
+    assertEquals(uid, restored.req("id"));
+    assertEquals("林晓", restored.s("name"));
+    assertEquals(me.i("balance"), restored.i("balance"));
+    assertFalse(db.get("user", uid).yes("deleted"));
+    assertThrows(Exception.class, () -> call(student, "me"));
+    D login = call(new D(), "login", "studentId", me.req("studentId"), "password", "demoPass123");
+    assertEquals(uid, call(login, "me").req("id"));
+    assertThrows(Exception.class, () -> api.run(admin.req("token"), "createUser", form));
+  }
+
+  @Test
+  void rosterOnlyRestoresPendingStudentOnConfirmation() {
+    D form = call(student, "me").pick("major group").add("name", "林晓", "studentId", "Restore01");
+    String uid = api.run(admin.req("token"), "createUser", form).req("id");
+    call(admin, "editUser", "id", uid, "deleted", true);
+    var rows = List.of(new D("studentId", "restore01"));
+    assertEquals("待恢复", call(admin, "previewRoster", "rows", rows).rows("items").getFirst().s("result"));
+    assertTrue(db.get("user", uid).yes("deleted"));
+    assertEquals("已恢复", call(admin, "importRoster", "rows", rows).rows("items").getFirst().s("result"));
+    D restored = db.get("user", uid);
+    assertTrue(restored.yes("pending"));
+    assertFalse(restored.yes("disabled"));
+    assertEquals(form, restored.pick("major group name studentId"));
+    assertTrue(call(new D(), "login", "studentId", "Restore01", "password", "Restore01").containsKey("setupToken"));
+  }
+
+  @Test
   void manualStudentRequiresActivationBeforeLogin() {
     String no = "0012345678";
     var form = call(student, "me").pick("major group").add("name", "林晓", "studentId", no);

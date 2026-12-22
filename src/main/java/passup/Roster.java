@@ -26,15 +26,24 @@ class Roster {
     return List.of(parent, name.replaceAll("[\\s\\p{Zs}]+(?=[0-9]{4}$)", ""));
   }
 
-  static D pendingStudent(D row) {
+  static boolean restorable(D user) {
+    return user.yes("deleted") && !user.yes("admin");
+  }
+
+  static D student(D row, D existing) {
+    if (existing != null) {
+      check(restorable(existing), "学号已存在");
+      if (!row.s("name").isEmpty()) existing.put("name", row.s("name"));
+      return existing.add("deleted", false, "disabled", false, "epoch", id());
+    }
     return new D("studentId", row.req("studentId"), "name", row.s("name"),
       "pending", true, "epoch", id(), "balance", 0);
   }
 
   static D apply(Records db, List<D> rows, boolean confirm) {
     check(!rows.isEmpty(), "名单为空");
-    var existing = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-    for (D u : db.all("user")) existing.add(Api.number(u));
+    var existing = new TreeMap<String, D>(String.CASE_INSENSITIVE_ORDER);
+    for (D u : db.all("user")) existing.put(Api.number(u), u);
     var seen = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
     var result = new ArrayList<D>();
     var majors = new HashMap<String, String>();
@@ -49,21 +58,23 @@ class Roster {
       majors.putIfAbsent("计算机科学", majors.get("计算机科学与技术"));
     for (var row : rows) {
       String no = row.s("studentId");
+      D previous = existing.get(no);
       String status = !valid(no)
         ? "学号无效"
         : !seen.add(no)
           ? "名单重复"
-          : existing.contains(no)
-            ? "已存在"
+          : previous != null
+            ? (restorable(previous) ? "待恢复" : "已存在")
             : "待导入";
-      if (confirm && status.equals("待导入")) {
-        var u = pendingStudent(row);
+      if (confirm && (status.equals("待导入") || status.equals("待恢复"))) {
+        var u = student(row, previous);
         String majorName = row.s("majorName");
         String className = row.s("className");
         if (!majorName.isBlank()) {
           String parent = majors.computeIfAbsent(majorName, name ->
             db.save("group", new D("type", "major", "name", name)).req("id")
           );
+          if (!parent.equals(u.s("major"))) u.remove("group");
           u.put("major", parent);
           if (!className.isBlank()) {
             String group = classes.computeIfAbsent(classKey(parent, className), key ->
@@ -73,7 +84,7 @@ class Roster {
           }
         }
         db.save("user", u);
-        status = "已导入";
+        status = previous == null ? "已导入" : "已恢复";
       }
       result.add(
         row.pick("studentId name majorName className").add("result", status)
