@@ -45,7 +45,8 @@ class Races extends TextWebSocketHandler {
 
     final String uid, name;
     WebSocketSession socket;
-    boolean ready;
+    boolean ready, recorded;
+    final List<D> mistakes = new ArrayList<>();
     int count, score;
     long ms = LIMIT;
 
@@ -70,6 +71,7 @@ class Races extends TextWebSocketHandler {
         "选项无效"
       );
       if (Study.correct(q, answer)) score++;
+      else mistakes.add(Duels.mistake(q, count, answer));
       if (++count == 10) ms = elapsed;
     }
   }
@@ -169,6 +171,7 @@ class Races extends TextWebSocketHandler {
         "question",
         questions.get(me.count).pick("type title options image")
       );
+      if (me.count == 10) v.add("mistakes", me.mistakes);
       return v;
     }
 
@@ -197,10 +200,18 @@ class Races extends TextWebSocketHandler {
   }
 
   void publish(Room r, long now) {
-    if (r.finished(now)) {
+    boolean finished = r.finished(now);
+    for (Player x : r.players) {
+      if (!x.recorded && (x.count == 10 || finished)) {
+        duels.study.savePkMistakes(x.uid, x.mistakes);
+        x.recorded = true;
+      }
+    }
+    if (finished) {
       D d = duels.db.save("duel", r.result());
       rooms.remove(r.code);
-      for (Player x : r.players) send(x.socket, duels.summary(d, x.uid));
+      for (Player x : r.players) send(x.socket, duels.summary(d, x.uid)
+        .add("mistakes", x.mistakes, "answered", x.count));
     } else {
       if (r.start > 0 && now >= r.start) r.released = true;
       for (Player x : r.players) send(x.socket, r.view(x, now));

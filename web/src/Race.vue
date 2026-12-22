@@ -4,6 +4,7 @@ import { message } from "ant-design-vue";
 import { Timer, Swords, Trophy } from "lucide-vue-next";
 import { use, type Row } from "./store";
 import { choice } from "./rules";
+import PkReview from "./PkReview.vue";
 import Rich from "./Rich.vue";
 const emit = defineEmits(["back", "active", "finished"]);
 const s = use(),
@@ -74,6 +75,7 @@ function connect() {
       pending.value = false;
     }
     if (!r.start || !room.value.start || !wasOnline) pending.value = false;
+    if (r.mistakes && !room.value.mistakes) s.addPkMistakes(r.mistakes);
     room.value = r.idle ? {} : r;
     emit("active", !!(r.code || r.result));
     if (r.result) {
@@ -239,7 +241,7 @@ const seconds = computed(() =>
       <h2 v-if="now < room.start" class="race-banner">
         {{ Math.ceil((room.start - now) / 1000) }} 秒后开赛
       </h2>
-      <p v-else-if="room.count === 10">已交卷，等待对手完成…</p>
+      <p v-else-if="room.count === 10">已交卷，双方完成后公布胜负。</p>
       <template v-else-if="q && seconds">
         <b>第 {{ room.count + 1 }} 题 · {{ q.type }}</b>
         <Rich :text="q.title" /><img
@@ -269,6 +271,7 @@ const seconds = computed(() =>
       </template>
       <small>退出后计时继续，可从实时竞速入口重连。</small>
     </template>
+    <PkReview v-if="room.mistakes" :mistakes="room.mistakes" :answered="room.answered ?? room.count" />
   </section>
 </template>
 <style scoped>

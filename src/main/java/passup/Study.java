@@ -159,6 +159,19 @@ class Study {
     db.save("mark", mark.add("recent", recent, "streak", streak, "wrong", streak < recent.size()));
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void savePkMistakes(String uid, List<D> mistakes) {
+    if (mistakes.isEmpty()) return;
+    db.lock();
+    for (D q : mistakes) {
+      var m = mark(uid, q.req("id"));
+      var recent = new ArrayList<>(m.rows("recent"));
+      recent.add(new D("right", false));
+      if (recent.size() > 3) recent.removeFirst();
+      saveRecent(m, recent);
+    }
+  }
+
   String record(String uid, D q, boolean right, boolean exam) {
     String key = q.s("id");
     var m = mark(uid, key);

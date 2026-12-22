@@ -81,6 +81,9 @@ export const use = defineStore("passup", {
       [...s.bank.categories, ...s.groups].find((x) => x.id === id)?.name || "—",
   },
   actions: {
+    addPkMistakes(mistakes: Row[]) {
+      this.bank.wrong = [...new Set([...this.bank.wrong, ...mistakes.map(q => q.id)])];
+    },
     async refresh() {
       this.groups = (await api("groups")).items;
       if (!localStorage.passup) return;

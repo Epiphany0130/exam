@@ -1011,6 +1011,46 @@ class FlowTest {
   }
 
   @Test
+  void challengeReviewsBeforeAnyoneJoins() {
+    String sub = subject();
+    D q = question(sub, "多选");
+    String code = call(student, "challenge", "subject", sub).req("id");
+    D result = call(student, "finishPK", "id", code, "answers", List.of("A"));
+    assertFalse(result.containsKey("result"));
+    D wrong = result.rows("mistakes").getFirst();
+    assertEquals("A", wrong.req("mine"));
+    assertEquals("AC", wrong.req("answer"));
+    assertEquals(List.of(q.req("id")), call(student, "bank").list("wrong"));
+  }
+
+  @Autowired Races races;
+
+  @Test
+  void liveMistakesArePrivateAndRecordedOnceBeforeSettlement() {
+    String sub = subject();
+    var qs = java.util.stream.IntStream.range(0, 10)
+      .mapToObj(i -> question(sub, "单选")).toList();
+    var room = new Races.Room(id(), "竞速", qs, 1);
+    room.start = 2;
+    var a = new Races.Player(call(student, "me"), null);
+    var b = new Races.Player(new D("id", id()), null);
+    room.players.addAll(List.of(a, b));
+    for (int i = 0; i < 10; i++) {
+      assertFalse(room.view(a, 3).containsKey("mistakes"));
+      a.answer(new D("index", i, "answer", i == 0 ? "B" : "A"), qs, i + 1);
+    }
+    races.publish(room, 15);
+    assertFalse(room.finished(15));
+    assertFalse(room.view(b, 15).containsKey("mistakes"));
+    assertEquals(1, room.view(a, 15).rows("mistakes").size());
+    String key = qs.getFirst().req("id");
+    assertEquals(List.of(key), call(student, "bank").list("wrong"));
+    races.publish(room, 16);
+    races.publish(room, 180002);
+    assertEquals(1, study.mark(a.uid, key).rows("recent").size());
+  }
+
+  @Test
   void duelAndCountdown() {
     String sub = subject();
     question(sub, "多选");

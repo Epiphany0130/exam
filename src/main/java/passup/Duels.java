@@ -16,6 +16,11 @@ class Duels {
     this.study = study;
   }
 
+  static D mistake(D q, int index, String answer) {
+    return q.pick("id type title image options answer explanation")
+      .add("number", index + 1, "mine", answer);
+  }
+
   D summary(D d, String uid) {
     boolean host = uid.equals(d.s("host"));
     String me = host ? "host" : "guest",
@@ -115,13 +120,15 @@ class Duels {
     if (action.equals("finishPK")) {
       var answers = p.list("answers");
       check(answers.size() == qs.size(), "请答完全部题目");
-      int score = 0;
+      List<D> mistakes = new ArrayList<>();
       for (int i = 0; i < qs.size(); i++) {
         check(!answers.get(i).isBlank(), "请答完全部题目");
-        if (Study.correct(qs.get(i), answers.get(i))) score++;
+        if (!Study.correct(qs.get(i), answers.get(i)))
+          mistakes.add(mistake(qs.get(i), i, answers.get(i)));
       }
-      d.add(side + "Score", score, side + "Ms", now - d.time(side + "Start"));
-      return summary(db.save("duel", d), uid);
+      study.savePkMistakes(uid, mistakes);
+      d.add(side + "Score", qs.size() - mistakes.size(), side + "Ms", now - d.time(side + "Start"));
+      return summary(db.save("duel", d), uid).add("mistakes", mistakes);
     }
     db.save("duel", d);
     return summary(d, uid).add(

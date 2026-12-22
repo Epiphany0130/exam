@@ -18,6 +18,7 @@ import { use, api, type Row } from "./store";
 import { choice, milestones } from "./rules";
 import { announce } from "./achievements";
 import Race from "./Race.vue";
+import PkReview from "./PkReview.vue";
 import Rich from "./Rich.vue";
 const s = use(),
   mode = ref("实时竞速"),
@@ -33,6 +34,7 @@ const s = use(),
   subject = ref(""),
   games = ref<Row[]>([]),
   game = ref<Row>(),
+  submitted = ref<Row>(),
   answers = ref<string[]>([]),
   index = ref(0),
   busy = ref(false),
@@ -97,6 +99,7 @@ async function play(id?: string) {
     answers.value = r.questions.map(() => "");
     index.value = 0;
     now.value = Date.now();
+    submitted.value = undefined;
     game.value = r;
   } finally {
     busy.value = false;
@@ -109,6 +112,8 @@ async function submit() {
       id: game.value!.id,
       answers: answers.value,
     });
+    if (r.mistakes) s.addPkMistakes(r.mistakes);
+    submitted.value = r;
     game.value = undefined;
     code.value = "";
     request++;
@@ -243,6 +248,17 @@ async function copy(id: string) {
         "
       />
       <template v-else-if="!live">
+        <template v-if="submitted">
+          <div class="row between">
+            <b>{{ submitted.title }} · {{ submitted.score }} / {{ submitted.count }} · {{ submitted.result || "已交卷" }}</b>
+            <a-button type="link" @click="submitted = undefined">收起</a-button>
+          </div>
+          <div v-if="submitted.host">
+            挑战码 <code>{{ submitted.id }}</code>
+            <a-button type="link" @click="copy(submitted.id)">复制</a-button>
+          </div>
+          <PkReview v-if="submitted.mistakes" :mistakes="submitted.mistakes" :answered="submitted.count" />
+        </template>
         <p>
           各自选时间答题，最多 10 题。交卷后分享挑战码，答对多者胜，同分比用时。
         </p>
