@@ -148,6 +148,7 @@ test("admin setup, student registration, practice and exam", async ({
   await click("异步挑战");
   await expect(page.getByPlaceholder("输入 8 位房间码")).toHaveCount(0);
   await expect(page.getByText("异步战绩")).toBeVisible();
+  await page.getByLabel("题量", { exact: true }).fill("2");
   await click("发起挑战并开始答题");
   await page.locator(".pick").first().click();
   await click("下一题");

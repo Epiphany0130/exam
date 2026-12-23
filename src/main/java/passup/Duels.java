@@ -16,6 +16,21 @@ class Duels {
     this.study = study;
   }
 
+  static List<D> draw(List<D> pool, D p, boolean async) {
+    var allowed = List.of("单选", "多选", "判断");
+    var types = p.getOrDefault("types", allowed);
+    check(types instanceof List<?> list && !list.isEmpty() &&
+      list.stream().allMatch(t -> t instanceof String && allowed.contains(t)), "请选择有效的客观题型");
+    pool.removeIf(q -> !((List<?>) types).contains(q.s("type")));
+    check(!p.containsKey("count") || p.s("count").matches("[1-9][0-9]?|100"), "题量应为 1–100 的整数");
+    int count = p.containsKey("count") ? p.i("count") : 10;
+    if (async && !p.containsKey("count")) count = Math.min(count, pool.size());
+    check(!pool.isEmpty(), "该科目暂无所选题型");
+    check(pool.size() >= count, "所选题型只有 " + pool.size() + " 道题，请减少题量或增加题型");
+    Collections.shuffle(pool);
+    return List.copyOf(pool.subList(0, count));
+  }
+
   static D mistake(D q, int index, String answer) {
     return q.pick("id type title image options answer explanation")
       .add("number", index + 1, "mine", answer);
@@ -73,11 +88,7 @@ class Duels {
     if (action.equals("challenge")) {
       study.requireSubject(u,p.req("subject"));
       var sub = db.get("category", p.req("subject"));
-      qs = study.pool(p.pick("subject"));
-      qs.removeIf(Study::subjective);
-      check(!qs.isEmpty(), "该科目暂无客观题");
-      Collections.shuffle(qs);
-      qs = qs.subList(0, Math.min(10, qs.size()));
+      qs = draw(study.pool(p.pick("subject")), p, true);
       String code = id().substring(0, 8);
       check(db.find("duel", code) == null, "请重新发起");
       d = new D(

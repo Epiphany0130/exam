@@ -18,8 +18,11 @@ import { use, api, type Row } from "./store";
 import { choice, milestones } from "./rules";
 import { announce } from "./achievements";
 import Race from "./Race.vue";
+import PkSettings from "./PkSettings.vue";
 import PkReview from "./PkReview.vue";
 import Rich from "./Rich.vue";
+const types = ref(["单选", "多选", "判断"]);
+const count = ref<number | null>(10);
 const s = use(),
   mode = ref("实时竞速"),
   live = computed(() => mode.value === "实时竞速"),
@@ -95,7 +98,7 @@ async function play(id?: string) {
   try {
     const r = id
       ? await api("joinPK", { id })
-      : await api("challenge", { subject: subject.value });
+      : await api("challenge", { subject: subject.value, types: types.value, count: count.value });
     answers.value = r.questions.map(() => "");
     index.value = 0;
     now.value = Date.now();
@@ -260,12 +263,13 @@ async function copy(id: string) {
           <PkReview v-if="submitted.mistakes" :mistakes="submitted.mistakes" :answered="submitted.count" />
         </template>
         <p>
-          各自选时间答题，最多 10 题。交卷后分享挑战码，答对多者胜，同分比用时。
+          各自选时间答题。交卷后分享挑战码，答对多者胜，同分比用时。
         </p>
         <a-select v-model:value="subject" :options="s.subjectOptions" />
+        <PkSettings v-model:types="types" v-model:count="count" />
         <a-button
           type="primary"
-          :disabled="!subject"
+          :disabled="!subject || !types.length || !count"
           :loading="busy"
           @click="play()"
           >发起挑战并开始答题</a-button

@@ -24,7 +24,7 @@ test("two students race independently, reconnect and settle", async ({
   const subject = (
     await admin("category", { type: "subject", audience: [group], name: "竞速科目" })
   ).id;
-  for (let i = 1; i <= 10; i++)
+  for (let i = 1; i <= 12; i++)
     await admin("question", {
       subject,
       title: "竞速题" + i,
@@ -64,6 +64,9 @@ test("two students race independently, reconnect and settle", async ({
     .locator(".ant-select-item-option")
     .filter({ hasText: "竞速科目" })
     .click();
+  await page.getByLabel("题量", { exact: true }).fill("12");
+  await page.locator(".race").getByText("判断", { exact: true }).click();
+  await page.locator(".race").getByText("多选", { exact: true }).click();
   await page.getByText("创建实时房间").click();
   const code = await page.locator(".race code").innerText({ timeout: 5000 });
   await guest.getByPlaceholder("输入 8 位房间码").fill(code);
@@ -85,16 +88,28 @@ test("two students race independently, reconnect and settle", async ({
       await p.locator(".race .pick").first().click();
     }
   }
-  await solve(page, 1, 10);
-  await expect(page.getByText(/已交卷，等待对手/)).toBeVisible();
-  await expect(guest.locator(".race")).toContainText("10 / 10");
+  await solve(page, 1, 12);
+  await expect(page.getByText(/已交卷，双方完成后公布胜负/)).toBeVisible();
+  await expect(guest.locator(".race")).toContainText("12 / 12");
   await solve(guest, 1, 2);
   await expect(guest.locator(".race")).toContainText("第 3 题");
   await guest.reload();
   await enter(guest);
-  await solve(guest, 3, 10);
+  await solve(guest, 3, 12);
   await expect(page.getByText("挑战胜利")).toBeVisible();
   await expect(guest.getByText("惜败")).toBeVisible();
-  expect((await api("arena", {}, hostToken)).items[0].score).toBe(10);
+  expect((await api("arena", {}, hostToken)).items[0].score).toBe(12);
+  await page.getByText("查看战绩").click();
+  await page.getByText("异步挑战").click();
+  await page.locator(".ant-modal .ant-select").click();
+  await page.locator(".ant-select-item-option:visible").filter({ hasText: "竞速科目" }).click();
+  await page.getByLabel("题量", { exact: true }).fill("2");
+  await page.getByText("发起挑战并开始答题").click();
+  await expect(page.getByText("1 / 2 · 单选")).toBeVisible();
+  await page.locator(".pick").first().click();
+  await page.getByText("下一题", { exact: true }).click();
+  await page.locator(".pick").first().click();
+  await page.locator(".ant-modal button.ant-btn-primary").click();
+  await expect(page.locator(".ant-modal")).toContainText("2 / 2 · 已交卷");
   await guest.close();
 });

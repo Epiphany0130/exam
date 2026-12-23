@@ -4,9 +4,12 @@ import { message } from "ant-design-vue";
 import { Timer, Swords, Trophy } from "lucide-vue-next";
 import { use, type Row } from "./store";
 import { choice } from "./rules";
+import PkSettings from "./PkSettings.vue";
 import PkReview from "./PkReview.vue";
 import Rich from "./Rich.vue";
 const emit = defineEmits(["back", "active", "finished"]);
+const types = ref(["单选", "多选", "判断"]);
+const count = ref<number | null>(10);
 const s = use(),
   subject = ref(s.subject),
   code = ref(""),
@@ -33,6 +36,7 @@ function send(action: string) {
       action,
       token: localStorage.passup,
       subject: subject.value,
+      ...(action === "create" && { types: types.value, count: count.value }),
       code: room.value.code || code.value.trim(),
       index: room.value.count,
       answer: answer.value,
@@ -144,22 +148,22 @@ const seconds = computed(() =>
           }}
         </h2>
       </div>
-      <b>我　{{ room.score }} / 10 · {{ (room.ms / 1000).toFixed(3) }} 秒</b>
+      <b>我　{{ room.score }} / {{ room.count }} · {{ (room.ms / 1000).toFixed(3) }} 秒</b>
       <b
-        >{{ room.opponent }}　{{ room.otherScore }} / 10 ·
+        >{{ room.opponent }}　{{ room.otherScore }} / {{ room.count }} ·
         {{ (room.otherMs / 1000).toFixed(3) }} 秒</b
       >
       <a-button type="primary" @click="emit('back')">查看战绩</a-button>
     </template>
     <template v-else-if="!room.code">
       <p>
-        同时开赛，180 秒独立答 10
-        题。答对多者胜，同分比用时。单选和判断点选即提交。
+        同时开赛，独立答题。答对多者胜，同分比用时。单选和判断点选即提交。
       </p>
       <a-select v-model:value="subject" :options="s.subjectOptions" />
+      <PkSettings v-model:types="types" v-model:count="count" live />
       <a-button
         type="primary"
-        :disabled="!subject || pending"
+        :disabled="!subject || !types.length || !count || pending"
         @click="send('create')"
         >创建实时房间</a-button
       >
@@ -179,6 +183,7 @@ const seconds = computed(() =>
       <div class="lobby">
         <div class="race-banner">
           <b class="subject" :title="room.title">{{ room.title }}</b>
+          <span>{{ room.total }} 题 · 限时 {{ (room.end - room.start) / 1000 }} 秒</span>
           <div class="room-code">
             房间码 <code>{{ room.code }}</code>
             <a-button type="link" @click="copy">复制</a-button>
@@ -230,10 +235,10 @@ const seconds = computed(() =>
         :key="x.name"
       >
         <div class="row between">
-          <b>{{ x.name }}</b>{{ x.n }} / 10
+          <b>{{ x.name }}</b>{{ x.n }} / {{ room.total }}
         </div>
         <a-progress
-          :percent="x.n * 10"
+          :percent="(x.n / room.total) * 100"
           :show-info="false"
           :stroke-color="x.name === '我' ? '#159978' : '#e9a044'"
         />
@@ -241,7 +246,7 @@ const seconds = computed(() =>
       <h2 v-if="now < room.start" class="race-banner">
         {{ Math.ceil((room.start - now) / 1000) }} 秒后开赛
       </h2>
-      <p v-else-if="room.count === 10">已交卷，双方完成后公布胜负。</p>
+      <p v-else-if="room.count === room.total">已交卷，双方完成后公布胜负。</p>
       <template v-else-if="q && seconds">
         <b>第 {{ room.count + 1 }} 题 · {{ q.type }}</b>
         <Rich :text="q.title" /><img

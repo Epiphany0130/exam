@@ -9,6 +9,25 @@ import org.springframework.web.server.ResponseStatusException;
 class RacesTest {
 
   @Test
+  void customPaperAndClock() {
+    var pool = new ArrayList<D>();
+    for (int i = 0; i < 60; i++) pool.add(new D("type", "单选", "id", i));
+    pool.add(new D("type", "判断"));
+    var request = new D("types", List.of("单选", "多选"), "count", 50);
+    var qs = Duels.draw(pool, request, false);
+    assertEquals(50, qs.stream().map(q -> q.req("id")).distinct().count());
+    var room = new Races.Room("12345678", "竞速", qs, 1000);
+    var player = new Races.Player(new D("id", "a"), null);
+    room.players.add(player);
+    room.start = 4000;
+    assertEquals(50, room.view(player, 4001).i("total"));
+    assertFalse(room.finished(903999));
+    assertTrue(room.finished(904000));
+    for (int count : List.of(0, 61, 101))
+      assertThrows(ResponseStatusException.class, () -> Duels.draw(pool, request.add("count", count), true));
+  }
+
+  @Test
   void serverClockAndPrivateScoring() {
     var qs = Collections.nCopies(
       10,

@@ -31,7 +31,7 @@ class RaceConfig implements WebSocketConfigurer {
 @Component
 class Races extends TextWebSocketHandler {
 
-  static final long LIMIT = 180000;
+  static final long MS_PER_QUESTION = 18000;
   final Api api;
   final Duels duels;
   final Map<String, Room> rooms = new HashMap<>();
@@ -48,7 +48,7 @@ class Races extends TextWebSocketHandler {
     boolean ready, recorded;
     final List<D> mistakes = new ArrayList<>();
     int count, score;
-    long ms = LIMIT;
+    long ms;
 
     Player(D u, WebSocketSession socket) {
       uid = u.req("id");
@@ -57,8 +57,8 @@ class Races extends TextWebSocketHandler {
     }
 
     void answer(D p, List<D> questions, long elapsed) {
-      check(elapsed >= 0 && elapsed < LIMIT, "当前不可答题");
-      check(count < 10 && p.i("index") == count, "题目已更新");
+      check(elapsed >= 0 && elapsed < questions.size() * MS_PER_QUESTION, "当前不可答题");
+      check(count < questions.size() && p.i("index") == count, "题目已更新");
       D q = questions.get(count);
       String answer = Study.normalized(p.req("answer"));
       check(
@@ -72,14 +72,14 @@ class Races extends TextWebSocketHandler {
       );
       if (Study.correct(q, answer)) score++;
       else mistakes.add(Duels.mistake(q, count, answer));
-      if (++count == 10) ms = elapsed;
+      if (++count == questions.size()) ms = elapsed;
     }
   }
 
   static class Room {
 
     final String code, title;
-    final long created;
+    final long created, limit;
     final List<D> questions;
     final List<Player> players = new ArrayList<>();
     long start;
@@ -88,6 +88,7 @@ class Races extends TextWebSocketHandler {
       this.code = code;
       this.title = title;
       this.questions = questions;
+      limit = questions.size() * MS_PER_QUESTION;
       created = now;
     }
 
@@ -102,7 +103,7 @@ class Races extends TextWebSocketHandler {
     boolean finished(long now) {
       return (
         start > 0 &&
-        (now >= start + LIMIT || players.stream().allMatch(x -> x.count == 10))
+        (now >= start + limit || players.stream().allMatch(x -> x.count == questions.size()))
       );
     }
 
@@ -115,7 +116,7 @@ class Races extends TextWebSocketHandler {
         "title",
         title,
         "count",
-        10,
+        questions.size(),
         "at",
         start,
         "host",
@@ -125,7 +126,7 @@ class Races extends TextWebSocketHandler {
         "hostScore",
         a.score,
         "hostMs",
-        a.ms,
+        a.count == questions.size() ? a.ms : limit,
         "guest",
         b.uid,
         "guestName",
@@ -133,7 +134,7 @@ class Races extends TextWebSocketHandler {
         "guestScore",
         b.score,
         "guestMs",
-        b.ms
+        b.count == questions.size() ? b.ms : limit
       );
     }
 
@@ -143,12 +144,14 @@ class Races extends TextWebSocketHandler {
         code,
         "title",
         title,
+        "total",
+        questions.size(),
         "start",
         start,
         "now",
         now,
         "end",
-        start + LIMIT,
+        start + limit,
         "ready",
         me.ready,
         "count",
@@ -166,12 +169,12 @@ class Races extends TextWebSocketHandler {
           other.socket != null
         );
       if (
-        start > 0 && now >= start && now < start + LIMIT && me.count < 10
+        start > 0 && now >= start && now < start + limit && me.count < questions.size()
       ) v.add(
         "question",
         questions.get(me.count).pick("type title options image")
       );
-      if (me.count == 10) v.add("mistakes", me.mistakes);
+      if (me.count == questions.size()) v.add("mistakes", me.mistakes);
       return v;
     }
 
@@ -202,7 +205,7 @@ class Races extends TextWebSocketHandler {
   void publish(Room r, long now) {
     boolean finished = r.finished(now);
     for (Player x : r.players) {
-      if (!x.recorded && (x.count == 10 || finished)) {
+      if (!x.recorded && (x.count == r.questions.size() || finished)) {
         duels.study.savePkMistakes(x.uid, x.mistakes);
         x.recorded = true;
       }
@@ -247,10 +250,7 @@ class Races extends TextWebSocketHandler {
       if (action.equals("create")) {
         duels.study.requireSubject(u,p.req("subject"));
         title = duels.db.get("category", p.req("subject")).req("name");
-        pool = duels.study.pool(p.pick("subject"));
-        pool.removeIf(Study::subjective);
-        check(pool.size() >= 10, "该科目至少需要 10 道客观题");
-        Collections.shuffle(pool);
+        pool = Duels.draw(duels.study.pool(p.pick("subject")), p, false);
       }
       synchronized (this) {
         long now = System.currentTimeMillis();
@@ -266,7 +266,7 @@ class Races extends TextWebSocketHandler {
             do {
               code = id().substring(0, 8);
             } while (rooms.containsKey(code));
-            r = new Room(code, title, List.copyOf(pool.subList(0, 10)), now);
+            r = new Room(code, title, pool, now);
             rooms.put(code, r);
           } else {
             check(action.equals("join"), "比赛已结束");
