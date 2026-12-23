@@ -230,6 +230,12 @@ class Races extends TextWebSocketHandler {
       .orElse(null);
   }
 
+  // Older pages hide the next question after exactly ten answers.
+  static void requireCompatiblePage(D request, int total) {
+    check(total == 10 || request.yes("dynamicTotal"),
+      "PK 页面已更新，请刷新整个网页后重新进入好友 PK");
+  }
+
   @Override
   protected void handleTextMessage(WebSocketSession s, TextMessage message) {
     try {
@@ -251,6 +257,7 @@ class Races extends TextWebSocketHandler {
         duels.study.requireSubject(u,p.req("subject"));
         title = duels.db.get("category", p.req("subject")).req("name");
         pool = Duels.draw(duels.study.pool(p.pick("subject")), p, false);
+        requireCompatiblePage(p, pool.size());
       }
       synchronized (this) {
         long now = System.currentTimeMillis();
@@ -272,6 +279,7 @@ class Races extends TextWebSocketHandler {
             check(action.equals("join"), "比赛已结束");
             r = rooms.get(p.req("code").toLowerCase(Locale.ROOT));
             check(r != null && r.players.size() == 1, "房间不存在或已满");
+            requireCompatiblePage(p, r.questions.size());
           }
           duels.study.requireSubject(u,r.questions.getFirst().s("subject"));
           r.players.add(new Player(u, s));
@@ -279,6 +287,7 @@ class Races extends TextWebSocketHandler {
         duels.study.requireSubject(u,r.questions.getFirst().s("subject"));
         Player me = r.find(uid);
         if (action.equals("resume")) {
+          requireCompatiblePage(p, r.questions.size());
           if (me.socket != null && me.socket != s) send(
             me.socket,
             new D("replaced", true)

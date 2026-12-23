@@ -24,7 +24,7 @@ test("two students race independently, reconnect and settle", async ({
   const subject = (
     await admin("category", { type: "subject", audience: [group], name: "竞速科目" })
   ).id;
-  for (let i = 1; i <= 12; i++)
+  for (let i = 1; i <= 30; i++)
     await admin("question", {
       subject,
       title: "竞速题" + i,
@@ -64,15 +64,29 @@ test("two students race independently, reconnect and settle", async ({
     .locator(".ant-select-item-option")
     .filter({ hasText: "竞速科目" })
     .click();
-  await page.getByLabel("题量", { exact: true }).fill("12");
+  await page.getByLabel("题量", { exact: true }).fill("30");
   await page.locator(".race").getByText("判断", { exact: true }).click();
   await page.locator(".race").getByText("多选", { exact: true }).click();
   await page.getByText("创建实时房间").click();
   const code = await page.locator(".race code").innerText({ timeout: 5000 });
+  // A stale tab must not occupy the guest seat or hide question 11.
+  const stale = await guest.evaluate((code) => new Promise<string>((resolve, reject) => {
+    const socket = new WebSocket("/api/ws/race");
+    socket.onopen = () => socket.send(JSON.stringify({
+      action: "join", token: localStorage.passup, code,
+    }));
+    socket.onmessage = ({ data }) => {
+      resolve(JSON.parse(data).error);
+      socket.close();
+    };
+    socket.onerror = () => reject(new Error("WebSocket failed"));
+  }), code);
+  expect(stale).toContain("刷新整个网页");
   await guest.getByPlaceholder("输入 8 位房间码").fill(code);
   await guest.getByText("进入房间").click();
   for (const p of [page, guest]) {
     await p.setViewportSize({ width: 320, height: 568 });
+    await expect(p.locator(".lobby")).toContainText("30 题 · 限时 540 秒");
     await expect(p.locator(".lobby")).toBeInViewport({ ratio: 1 });
     for (const label of ["准备开赛", "解散房间", "复制"])
       await expect(p.getByText(label, { exact: true })).toBeInViewport({
@@ -88,17 +102,17 @@ test("two students race independently, reconnect and settle", async ({
       await p.locator(".race .pick").first().click();
     }
   }
-  await solve(page, 1, 12);
+  await solve(page, 1, 30);
   await expect(page.getByText(/已交卷，双方完成后公布胜负/)).toBeVisible();
-  await expect(guest.locator(".race")).toContainText("12 / 12");
-  await solve(guest, 1, 2);
-  await expect(guest.locator(".race")).toContainText("第 3 题");
+  await expect(guest.locator(".race")).toContainText("30 / 30");
+  await solve(guest, 1, 10);
+  await expect(guest.locator(".race")).toContainText("第 11 题");
   await guest.reload();
   await enter(guest);
-  await solve(guest, 3, 12);
+  await solve(guest, 11, 30);
   await expect(page.getByText("挑战胜利")).toBeVisible();
   await expect(guest.getByText("惜败")).toBeVisible();
-  expect((await api("arena", {}, hostToken)).items[0].score).toBe(12);
+  expect((await api("arena", {}, hostToken)).items[0].score).toBe(30);
   await page.getByText("查看战绩").click();
   await page.getByText("异步挑战").click();
   await page.locator(".ant-modal .ant-select").click();

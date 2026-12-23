@@ -35,6 +35,7 @@ function send(action: string) {
     JSON.stringify({
       action,
       token: localStorage.passup,
+      dynamicTotal: true,
       subject: subject.value,
       ...(action === "create" && { types: types.value, count: count.value }),
       code: room.value.code || code.value.trim(),
